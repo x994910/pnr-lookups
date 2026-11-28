@@ -91,3 +91,82 @@ testCase('Baggage from a different flight is excluded even for one traveller',()
   assert.match(P.baggage(book,book.passengers[0],book.flights[0]),/12 kg/);
   assert.equal(P.baggage(book,book.passengers[0],book.flights[1]),'');
 });
+
+const case2Tif = "TIF+TESTER:I+ALICEMS::1'";
+const case2Flight = "TVL+281126:2125:291126:1325+HKG+AKL+NZ+999'";
+const attachedDocs = docs.replace("/ALICE+::1", "/ALICEMS");
+const unreferencedDocs = docs.replace("+::1", "");
+
+function assertCorroborated(message, count) {
+  const book = first(message);
+  assert.equal(book.passengers.length, 1);
+  const [p] = book.passengers;
+  assert.equal(p.docs.length, count);
+  assert.equal(p.given, 'ALICE');
+  assert.equal(p.details.docNo, 'TEST0001');
+  assert.equal(p.details.dob, '12/01/1990');
+  assert.equal(p.details.sex, 'F');
+  assert.equal(p.details.nationality, 'NZL');
+  assert.deepEqual(Array.from(p.details.refs), ['1']);
+  assert.doesNotMatch(p.warnings.join(' '), /Multiple passport/);
+}
+
+testCase('Case #2 corroborates an attached title with explicitly referenced DOCS', () => {
+  assertCorroborated(case2Tif + attachedDocs + case2Flight + docs, 2);
+});
+
+testCase('Case #2 corroborates when the explicitly referenced record comes first', () => {
+  assertCorroborated(case2Tif + docs + attachedDocs + case2Flight, 2);
+});
+
+testCase('Case #2 retains explicit provenance across duplicate reference tokens and unreferenced copies', () => {
+  const repeatedRef = docs.replace("+::1", "+::1+::1");
+  assertCorroborated(case2Tif + attachedDocs + repeatedRef + unreferencedDocs + case2Flight + repeatedRef + unreferencedDocs, 5);
+});
+
+for (const [label, before, after] of [
+  ['passport number', 'TEST0001', 'TEST0002'],
+  ['issuer', '/P/NZL/', '/P/AUS/'],
+  ['expiry', '/12JAN30/', '/12JAN31/'],
+  ['missing issuer', '/P/NZL/', '/P//'],
+  ['non-title suffix', '/ALICEMS', '/ALICEBETH'],
+]) {
+  testCase('Case #2 leaves a conflict for ' + label, () => {
+    const [p] = first(case2Tif + attachedDocs.replace(before, after) + case2Flight + docs).passengers;
+    assert.equal(p.details.docNo, undefined);
+    assert.match(p.warnings.join(' '), /Multiple passport/);
+  });
+}
+
+testCase('Identical passport names and numbers still conflict when issuer or expiry differs', () => {
+  for (const conflict of [docs.replace('/P/NZL/', '/P/AUS/'), docs.replace('/12JAN30/', '/12JAN31/')]) {
+    for (const records of [docs + conflict, conflict + docs]) {
+      const [p] = first(case2Tif + records + case2Flight).passengers;
+      assert.equal(p.details.docNo, undefined);
+      assert.match(p.warnings.join(' '), /Multiple passport/);
+    }
+  }
+});
+
+testCase('An unreferenced exact name cannot corroborate the title variant', () => {
+  const [p] = first(case2Tif + attachedDocs + case2Flight + unreferencedDocs).passengers;
+  assert.equal(p.details.docNo, undefined);
+  assert.match(p.warnings.join(' '), /Multiple passport/);
+});
+
+testCase('Case #1 still rejects an explicitly referenced attached-name mismatch', () => {
+  const book = first(case2Tif + attachedDocs.replace("'","+::1'") + case2Flight + docs);
+  assert.equal(book.passengers[0].docs.length, 1);
+  assert.equal(book.passengers[0].given, 'ALICE');
+  assert.match(book.warnings.join(' '), /conflicts/);
+});
+
+testCase('Genuine DOCS names ending in title-like letters survive without corroboration', () => {
+  for (const given of ['ADAMS', 'MISSY', 'ALEXMISS']) {
+    const record = attachedDocs.replace('/ALICEMS', '/' + given);
+    const book = first("TIF+TESTER:I+" + given + "::1'" + record);
+    assert.equal(book.passengers.length, 1);
+    assert.equal(book.passengers[0].given, given);
+    assert.equal(book.passengers[0].details.docNo, 'TEST0001');
+  }
+});

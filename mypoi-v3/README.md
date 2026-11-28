@@ -22,3 +22,9 @@ The build concatenates these source sections in order inside a private closure. 
 3. Run `node build.cjs`, `node build.cjs --check` and `node --test tests/verify.cjs` from this directory. Commit the updated source, tests, generated engine and HTML together. The build updates the HTML integrity value. Share the new single HTML when deploying an engine change.
 4. Validate in the managed office browser with the existing bookmarklet, office lookups and clipboard destination. Use the previous HTML to roll back. Public repository files and tests use synthetic examples.
 Lookup and template files are pinned to a Git revision in BASE. To release a change to those files, publish the assets first, then update BASE to that revision and repeat the output checks.
+
+### Engine updates and rollback
+
+The office HTML pins both the engine filename and its SHA-384 digest. A GitHub-only parser update cannot reach an already distributed HTML copy under this design. Engine 1.0.2 requires an HTML copy that pins 1.0.2. To roll back after distribution, restore the office HTML from revision `4f7f91de819579a7794f1087cdd7893f9e4cb604` and reopen it. Retain the 1.0.1 bundle and its original bytes on GitHub so the restored HTML can verify it.
+
+A future loader could pin a release verification key in the office HTML and read a signed engine manifest from GitHub. The manifest would identify a compatible immutable engine and its digest. The browser would verify the manifest signature and engine bytes before execution. That design would require one HTML redistribution, signing-key custody outside the repository, and a freshness and rollback policy that is tested in the managed browser. Case #2 uses the existing loader.

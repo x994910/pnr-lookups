@@ -88,9 +88,25 @@
         } else book.warnings.push('A document could not be linked to one passenger; verify it manually.');
       }
       for (const p of book.passengers) {
-        const ds=[...new Map(p.docs.map(d=>[JSON.stringify([d.docNo,d.nationality,d.dob,d.sex,d.surname,d.given]),d])).values()];
-        const passports=ds.filter(d=>d.docType==='P' && d.docNo);
-        const chosen=passports.length===1 ? passports[0] : passports.length>1 ? null : ds[0];
+        const records = p.docs.filter(d => d.docType === 'P' && d.docNo);
+        const identityFields = ['docType', 'issuing', 'docNo', 'nationality', 'dob', 'sex', 'expiry', 'surname'];
+        const distinct = new Map();
+        for (const d of records) {
+          // Check the original records before deduplicating so explicit references remain available.
+          const corroborated = !d.refs.length && d.ownerRef === p.ref && records.some(c =>
+            c.refs.includes(p.ref) && sameName(c, p) &&
+            c.issuing && c.dob && c.sex && identityFields.every(k => c[k] === d[k]) &&
+            d.given.startsWith(c.given) && /^(?:MR|MRS|MS|MISS|MSTR)$/.test(d.given.slice(c.given.length))
+          );
+          if (corroborated) continue;
+          const key = JSON.stringify([...identityFields.map(k => d[k]), d.given]);
+          if (!distinct.get(key)?.refs.length || d.refs.length) distinct.set(key, d);
+        }
+        const passports = [...distinct.values()];
+        const fallback = passports.length ? null : new Map(p.docs.map(d =>
+          [JSON.stringify([d.docNo,d.nationality,d.dob,d.sex,d.surname,d.given]), d]
+        )).values().next().value;
+        const chosen = passports.length === 1 ? passports[0] : fallback;
         p.details=chosen || {};if(passports.length>1)p.warnings.push('Multiple passport records: enter the correct document details manually.');
         if(chosen?.surname)p.surname=chosen.surname;if(chosen?.given)p.given=chosen.given;
         p.warnings.push(...(chosen?.warnings || []));

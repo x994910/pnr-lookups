@@ -172,6 +172,10 @@ button:disabled { opacity:.55; cursor:wait; }
 <fieldset id="interdictionEmailBox">
 <legend>Interdiction E-mail</legend>
 <div id="interdictionEmailHeader" class="email-header-line"></div>
+<fieldset id="emailPassengers" hidden>
+  <legend>Additional passengers on this flight</legend>
+  <div id="emailPassengerOptions"></div>
+</fieldset>
 
 <div class="email-grid">
   <div class="email-row">
@@ -637,30 +641,79 @@ function loadRelease() {
       const email=await release.engine.call('email',templates,portCode,carrier,emailValues());
       if(stamp!==fingerprint()||!state.poiCopied)throw Error('Details changed; copy POI again.');
       if(!email)throw Error('No To address found for this port and airline.');
-      state.email={stamp,...email};
+      state.email={stamp,...email,bilingual:BILINGUAL_INTERDICTION_PORTS.has(portCode)};
+      showEmailPassengerOptions();
       $('toField').value=state.email.to;$('ccField').value=state.email.cc;$('ccRow').style.display=state.email.cc?'grid':'none';
-      $('interdictionEmailHeader').textContent='E-mail prepared for '+value('tdFlightNumber')+' at '+value('pdInterdiction')+' — not sent';$('interdictionEmailBox').style.display='block';notice('emailStatus','Interdiction e-mail ready');
+      $('interdictionEmailHeader').textContent='E-mail prepared for '+value('tdFlightNumber')+' at '+value('pdInterdiction')+' — not sent';$('interdictionEmailBox').style.display='block';notice('emailStatus',state.email.bilingual?'English and Chinese template ready':'English template ready');
     }catch(e){notice('poiStatus',e.message,true);}finally{$('interdiction').disabled=false;}
   }
-  function formatEmailBody(text){
+  const BILINGUAL_INTERDICTION_PORTS=new Set(['CAN','CKG','CTU','HAK','HGH','HKG','PEK','PVG','SZX','TFU','TPE','TSN']);
+
+  function showEmailPassengerOptions(){
+    const group=$('emailPassengers'),options=$('emailPassengerOptions');
+    options.replaceChildren();
+    for(const pax of state.book.passengers){
+      if(pax.id===state.pax.id)continue;
+      const fields=state.forms.get(pax.id)||pax.derived.fields;
+      const label=document.createElement('label'),input=document.createElement('input');
+      input.type='checkbox';
+      input.value=pax.id;
+      label.style.display='block';
+      label.append(input,' '+oneLine(fields.pdSurname||pax.surname).toUpperCase()+', '+oneLine(fields.pdGiven||pax.given)+(pax.ref?' (reference '+pax.ref+')':''));
+      options.append(label);
+    }
+    group.hidden=!options.childElementCount;
+  }
+
+  function additionalEmailPassengers(){
+    const fieldIds=['pdSurname','pdGiven','pdGender','pdDob','pdNationality','pdPassport','tdPnrNumber'];
+    const chosen=new Set(Array.from($('emailPassengerOptions').querySelectorAll('input:checked'),input=>input.value));
+    return state.book.passengers.filter(pax=>pax.id!==state.pax.id&&chosen.has(pax.id)).map(pax=>{
+      const fields=state.forms.get(pax.id)||pax.derived.fields;
+      const values=fieldIds.map(id=>oneLine(fields[id]));
+      values[0]=values[0].toUpperCase();
+      return values;
+    });
+  }
+
+  function formatEmailBody(text,bilingual,additional){
     const escapeHtml=value=>value.replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
     const table=rows=>'<table style="border-collapse:collapse;margin:0 0 12pt"><tbody>'+rows.map(([label,value])=>{
       const cell='border:1pt solid #000;padding:3pt 5.4pt;vertical-align:top';
-      return '<tr><td style="'+cell+';width:163pt">'+escapeHtml(label)+'</td><td style="'+cell+';width:170pt">'+(escapeHtml(value)||'&nbsp;')+'</td></tr>';
+      return '<tr><td style="'+cell+';width:'+(bilingual?'163':'113')+'pt">'+escapeHtml(label)+'</td><td style="'+cell+';width:170pt">'+(escapeHtml(value)||'&nbsp;')+'</td></tr>';
     }).join('')+'</tbody></table>';
-    const labels=['Surname','Forenames','Gender','Birth date','Nationality','Passport Number','PNR Number'];
-    const tableLabels=['Surname (姓)','Forenames (名)','Gender (性别)','Birth date (出生日期)','Nationality (国籍)','Passport Number (护照号码)','PNR Number (订票信息)'];
+    const sourceLabels=['Surname','Forenames','Gender','Birth date','Nationality','Passport Number','PNR Number'];
+    const labels=bilingual
+      ? ['Surname (姓)','Forenames (名)','Gender (性别)','Birth date (出生日期)','Nationality (国籍)','Passport Number (护照号码)','PNR Number (订票信息)']
+      : ['Surnames','Forenames','Gender','Birth date','Nationality','Passport #','PNR #'];
     const paragraphs=text.trim().split(/\r?\n[ \t]*\r?\n/);
     const flight=paragraphs.findIndex(p=>/^Flight Number:[^\r\n]*\r?\nDate of arrival:[^\r\n]*$/i.test(p));
     const passenger=paragraphs.findIndex(p=>p.startsWith('Surname:'));
-    if(flight<0||passenger<0||!labels.every((label,index)=>paragraphs[passenger+index]?.startsWith(label+':')))return null;
+    if(flight<0||passenger<=flight||!sourceLabels.every((label,index)=>paragraphs[passenger+index]?.startsWith(label+':')))return null;
     const flightValues=paragraphs[flight].split(/\r?\n/).map(line=>line.slice(line.indexOf(':')+1).trim());
-    paragraphs[flight]=table([['Flight Number 飞机航班号',flightValues[0]],['Date of arrival 到达时间',flightValues[1]]]);
-    const passengerRows=labels.map((label,index)=>[tableLabels[index],paragraphs[passenger+index].split(/\r?\n/)[0].slice(label.length+1).trim()]);
-    paragraphs.splice(passenger,labels.length,table(passengerRows));
-    return '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">'+paragraphs.map((paragraph,index)=>
-      index===flight||index===passenger?paragraph:'<p style="margin:0 0 10pt">'+escapeHtml(paragraph).replace(/\r?\n/g,'<br>')+'</p>'
-    ).join('')+'</div>';
+    const flightRows=(bilingual?['Flight Number 飞机航班号','Date of arrival 到达时间']:['Flight Number','Date of arrival']).map((label,i)=>[label,flightValues[i]]);
+    const first=sourceLabels.map((label,index)=>paragraphs[passenger+index].split(/\r?\n/)[0].slice(label.length+1).trim());
+    const groups=[first,...additional].map(values=>labels.map((label,i)=>[label,values[i]]));
+    const plainRows=rows=>rows.map(([label,value])=>label+': '+value).join('\n');
+    const htmlParagraph=paragraph=>'<p style="margin:0 0 10pt">'+escapeHtml(paragraph).replace(/\r?\n/g,'<br>')+'</p>';
+    const sections=paragraphs.flatMap((paragraph,index)=>{
+      if(index===flight)return [{plain:plainRows(flightRows),html:bilingual?table(flightRows):htmlParagraph(plainRows(flightRows))}];
+      if(index===passenger)return groups.map((rows,i)=>{
+        const heading=groups.length>1?'Passenger '+(i+1)+(bilingual?' / 乘客 '+(i+1):''):'';
+        return {plain:[heading,plainRows(rows)].filter(Boolean).join('\n'),html:(heading?htmlParagraph(heading):'')+table(rows)};
+      });
+      if(index>passenger&&index<passenger+sourceLabels.length)return [];
+      let plain=bilingual?paragraph:paragraph.split(/\r?\n/).filter(line=>!/^\s*\p{Script=Han}/u.test(line)).join('\n').trim();
+      if(!bilingual)plain=plain.replace(' Please note: English is the official language of New Zealand. Please respond in English for better communication.','');
+      if(groups.length>1)plain=plain
+        .replace('below mentioned passenger prior','passengers listed below prior')
+        .replace('The passenger does not have','The passengers do not have')
+        .replace('permission to board the passenger','permission to board the passengers')
+        .replaceAll('此乘客','以下乘客').replaceAll('该乘客','以下乘客');
+      return plain?[{plain,html:htmlParagraph(plain)}]:[];
+    });
+    return {plain:sections.map(section=>section.plain).join('\n\n'),
+      html:'<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">'+sections.map(section=>section.html).join('')+'</div>'};
   }
   async function copyFormattedEmail(text,html){
     if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
@@ -687,13 +740,15 @@ function loadRelease() {
   }
   async function copyEmail(key){try{await loadRelease();}catch(e){notice('emailStatus',e.message,true);return;}if(!state.email||state.email.stamp!==fingerprint()){invalidateEmail();return;}
     if(key==='body'){
-      const text=state.email.body,html=formatEmailBody(text);
-      if(!html){notice('emailStatus','The e-mail template could not be formatted.',true);return;}
-      const ok=await copyFormattedEmail(text,html);
+      const body=formatEmailBody(state.email.body,state.email.bilingual,additionalEmailPassengers());
+      if(!body){notice('emailStatus','The e-mail template could not be formatted.',true);return;}
+      const ok=await copyFormattedEmail(body.plain,body.html);
       notice('emailStatus',ok?'Copied e-mail body with tables':'This browser could not copy the formatted e-mail body.',!ok);
       return;
     }
-    const ok=await copy(state.email[key]);notice('emailStatus',ok?'Copied '+({to:'To addresses',cc:'CC addresses',subject:'Subject',body:'e-mail body'}[key]):'Copy failed',!ok);}
+    const passengerCount=key==='subject'?1+additionalEmailPassengers().length:1;
+    const text=passengerCount>1?'Interdiction Request for '+passengerCount+' passengers on flight '+value('tdFlightNumber').toUpperCase():state.email[key];
+    const ok=await copy(text);notice('emailStatus',ok?'Copied '+({to:'To addresses',cc:'CC addresses',subject:'Subject',body:'e-mail body'}[key]):'Copy failed',!ok);}
   let officerTimer;
   async function officers(){if(state.users)return state.users;if(state.userLoading)return state.userLoading;
     state.userLoading=(async()=>{const data=JSON.parse(await fetchText(INTERNAL.users));state.users=[...new Set((Array.isArray(data)?data:data.users||data.data||data.items||[]).map(p=>p.Name||p.DisplayName||p.FullName||p.UserName).filter(Boolean))].sort();return state.users;})().finally(()=>state.userLoading=null);return state.userLoading;

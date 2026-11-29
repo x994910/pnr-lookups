@@ -62,3 +62,12 @@ Known verification boundary: tests use published examples and synthetic records.
 Read C324 primary given name/title (9942), then append the two optional Other names (9754) in source order when present. The infant indicator (9946) is a separate component. A later shorter check-in TIF for the same traveller reference retains the reservation name. Existing strict explicit-reference DOCS conflict checks still apply.
 
 Source: IATA PNRGOV EDIFACT MIG 21.1, section 5.27, printed page 58 (PDF page 64), https://www.iata.org/contentassets/18a5fdb2dc144d619a8c10dc1472ae80/pnrgov-edifact-implementation-guide_21_1.pdf#page=64
+
+### Duplicate passport records (Case #2)
+
+An explicitly referenced, name-matching passport can corroborate an unreferenced
+record from the same passenger group whose given name differs only by an
+attached MR, MRS, MS, MISS or MSTR suffix. The parsed document fields must
+agree, including issuer and expiry. Issuer, birth date and sex must be present.
+Both records remain in the parsed documents. Conflicting issuer or expiry data
+still requires manual review. Explicit-reference validation remains in effect.

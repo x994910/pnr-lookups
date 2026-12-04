@@ -23,7 +23,7 @@ const candidatePath=path.join(temp,'latest-mypoi-browser-demo.html');
 fs.copyFileSync(path.join(candidate,'MyPOI.html'),candidatePath);
 const assetNames=['nationalities.json','airports.json','profile-codes.txt','poi-notes.txt','inter-cont.txt','email-subject.txt','interdiction-email.txt'];
 for(const name of assetNames) files[name]=fs.readFileSync(path.join(candidate,name));
-files['inter-cont.txt']=Buffer.from('SIN,NZ,Air New Zealand,sample@example.invalid,copy@example.invalid');
+files['inter-cont.txt']=Buffer.from('SIN,NZ,Air New Zealand,sample@example.invalid,copy@example.invalid\nHKG,NZ,Air New Zealand,hkg@example.invalid,copy@example.invalid');
 const server=http.createServer((req,res)=>{
   browserTraffic.push(req.url);
   res.setHeader('Access-Control-Allow-Origin','*');
@@ -90,16 +90,35 @@ for(const version of [2,3]){
   assert.equal(output.copied.length,5);
   assert.equal(output.copied[0].split('\n').indexOf(sample),29);
   if(version===3){
+    assert.deepEqual(await ev("[...document.querySelectorAll('#emailPassengerOptions input')].map(input=>input.checked)"),[true]);
+    assert.ok(await ev("document.querySelector('#copyToBtn').getBoundingClientRect().top - document.querySelector('#emailPassengers').getBoundingClientRect().bottom >= 8"));
+    assert.match(output.copied[3], /2 passengers/i);
     const [body]=await ev('window.formatted');
+    assert.match(body.plain, /Bob/i);
+    await ev("document.querySelector('#emailPassengerOptions input').click();document.getElementById('copySubjectBtn').click();document.getElementById('copyBodyBtn').click()");
+    await until(()=>ev('window.copied.length===7'));
+    assert.doesNotMatch(await ev('window.copied[5]'), /2 passengers/i);
+    assert.doesNotMatch(await ev('window.formatted[1].plain'), /Bob/i);
     assert.match(body.html, /<table\b/i);
     assert.match(body.plain, /Alice/i);
   }
-  outputs.push({...output,copied:output.copied.slice(0,4)});
+  outputs.push({...output,copied:output.copied.slice(0,3)});
   await ev("document.querySelectorAll('#passengerList input')[1].click()");
   assert.equal(await ev("document.getElementById('pdGiven').value"),'Bob');
 }
 assert.deepEqual(outputs[0],outputs[1]);
 await ev("document.querySelectorAll('#passengerList input')[0].click(); window.scrollTo(0,0);");
+await ev("document.getElementById('raw').value="+JSON.stringify(sample.replace('SIN','HKG'))+";document.getElementById('analyse').click()");
+await until(()=>ev("document.getElementById('pdInterdiction').value.startsWith('HKG')"));
+await ev("document.getElementById('pdAms').value='123';document.getElementById('pdAms').dispatchEvent(new Event('input'));document.getElementById('poi').click()");
+await until(()=>ev("document.getElementById('poiStatus').textContent.includes('Copied')"));
+await ev("document.getElementById('interdiction').click()");
+await until(()=>ev("document.getElementById('emailStatus').textContent.includes('English and Chinese template ready')"));
+assert.deepEqual(await ev("[...document.querySelectorAll('#emailPassengerOptions input')].map(input=>input.checked)"),[true]);
+await ev("document.getElementById('copyBodyBtn').click()");
+await until(()=>ev('window.formatted.length===3'));
+assert.match(await ev('window.formatted[2].plain'), /乘客 2/);
+assert.match(await ev('window.formatted[2].plain'), /Bob/i);
 if (process.env.MYPOI_SCREENSHOT) {
   const shot=await cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
   fs.writeFileSync(process.env.MYPOI_SCREENSHOT,Buffer.from(shot.data,'base64'));

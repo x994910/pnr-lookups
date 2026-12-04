@@ -111,6 +111,7 @@ animation: redGlowPulse 1.2s ease-in-out infinite;
 
 /* Interdiction e-mail fieldset */
 #interdictionEmailBox { display:none; }
+#emailPassengers { margin-bottom:0.6rem; }
 .email-header-line { margin: 0.25rem 0 0.75rem 0; color:#111; }
 .email-grid { display:grid; gap:0.6rem; }
 .email-row {
@@ -657,6 +658,7 @@ function loadRelease() {
       const fields=state.forms.get(pax.id)||pax.derived.fields;
       const label=document.createElement('label'),input=document.createElement('input');
       input.type='checkbox';
+      input.checked=true;
       input.value=pax.id;
       label.style.display='block';
       label.append(input,' '+oneLine(fields.pdSurname||pax.surname).toUpperCase()+', '+oneLine(fields.pdGiven||pax.given)+(pax.ref?' (reference '+pax.ref+')':''));

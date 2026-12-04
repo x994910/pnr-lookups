@@ -23,7 +23,7 @@ const candidatePath=path.join(temp,'latest-mypoi-browser-demo.html');
 fs.copyFileSync(path.join(candidate,'MyPOI.html'),candidatePath);
 const assetNames=['nationalities.json','airports.json','profile-codes.txt','poi-notes.txt','inter-cont.txt','email-subject.txt','interdiction-email.txt'];
 for(const name of assetNames) files[name]=fs.readFileSync(path.join(candidate,name));
-files['inter-cont.txt']=Buffer.from('SIN,NZ,Air New Zealand,sample@example.invalid,copy@example.invalid\nHKG,NZ,Air New Zealand,hkg@example.invalid\nALO, HKG, alo@example.invalid; regional@example.invalid');
+files['inter-cont.txt']=Buffer.from('SIN,NZ,Air New Zealand,sample@example.invalid,copy@example.invalid\nHKG,NZ,Air New Zealand,hkg@example.invalid\nALO, HKG, alo@example.invalid; regional@example.invalid\nHKG,HX,Sample Transit Airline,hx@example.invalid\nKIX,JL,Sample Origin Airline,kix@example.invalid');
 const server=http.createServer((req,res)=>{
   browserTraffic.push(req.url);
   res.setHeader('Access-Control-Allow-Origin','*');
@@ -132,6 +132,27 @@ assert.match(bilingualHtml, /ATTENTION:[^<]+<\/p><p style="margin:0">请注意�
 assert.equal(await ev("document.getElementById('ccField').value"),'alo@example.invalid; regional@example.invalid');
 await ev("document.getElementById('copyCcBtn').click()");
 await until(()=>ev("window.copied.at(-1)==='alo@example.invalid; regional@example.invalid'"));
+const itinerary="TIF+TESTER:I+ALICE:A:1'TIF+OTHER:I+BOB:A:2'RCI+NZ:DEMO02'TVL+161126:1400:161126:1700+KIX+HKG+JL+123:Y'TVL+161126:1930:161126:2200+HKG+SIN+HX+456:Y'TVL+161126:2300:171126:1330+SIN+AKL+NZ+281:Y'";
+await ev("Date.now=()=>Date.UTC(2026,10,16,11);document.getElementById('raw').value="+JSON.stringify(itinerary)+";document.getElementById('analyse').click()");
+await until(()=>ev("document.getElementById('tdPnrNumber').value==='DEMO02'"));
+await ev("document.getElementById('pdAms').value='123';document.getElementById('pdAms').dispatchEvent(new Event('input'));document.getElementById('poi').click()");
+await until(()=>ev("document.getElementById('poiStatus').textContent.includes('Copied')"));
+await ev("document.getElementById('interdiction').click()");
+await until(()=>ev("document.getElementById('toField').value==='hx@example.invalid'"));
+assert.deepEqual(await ev("[...document.querySelectorAll('#emailPortOptions span')].map(el=>[el.textContent,el.className])"),[
+  ['KIX (+6 hours)','port-past'],['HKG (−0.5 hours)','port-soon'],['SIN (−4 hours)','port-ahead']
+]);
+assert.equal(await ev("document.querySelector('input[name=emailPort]:checked').value"),'HKG');
+assert.equal(await ev("document.getElementById('ccField').value"),'alo@example.invalid; regional@example.invalid');
+assert.doesNotMatch(await ev("document.getElementById('emailPassengerOptions').textContent"),/reference/i);
+assert.equal(await ev("document.querySelector('#emailPortOptions label').getBoundingClientRect().top===document.querySelector('#emailPassengerOptions label').getBoundingClientRect().top"),true);
+await ev("document.querySelector('#emailPassengerOptions input').click();document.querySelector('input[name=emailPort][value=KIX]').click()");
+await until(()=>ev("document.getElementById('toField').value==='kix@example.invalid'"));
+assert.equal(await ev("document.querySelector('#emailPassengerOptions input').checked"),false);
+assert.equal(await ev("document.getElementById('ccField').value"),'');
+assert.match(await ev("document.getElementById('interdictionEmailHeader').textContent"),/NZ281 at KIX/);
+await ev("document.querySelector('input[name=emailPort][value=SIN]').click()");
+await until(()=>ev("document.getElementById('toField').value==='sample@example.invalid'"));
 if (process.env.MYPOI_SCREENSHOT) {
   const shot=await cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
   fs.writeFileSync(process.env.MYPOI_SCREENSHOT,Buffer.from(shot.data,'base64'));
@@ -148,8 +169,8 @@ buildPointer(currentVersion,false);
 files[bundle]=Buffer.from('modified');
 await cmd('Page.reload',{ignoreCache:true});
 await until(()=>ev("document.getElementById('engineStatus')?.textContent.includes('file verification failed')"));
-assert.ok(requests.filter(r=>/^https?:/.test(r.url)).every(r=>r.method==='GET'&&!r.postData&&!r.url.includes('DEMO01')));
-console.log('Edge file:// passed: GitHub manifest load, update after reopening, corrupt bundle rejection, worker fetch blocked, no DOM/clipboard, 29-field parity, passenger selection/manual edits and all five copy payloads.');
+assert.ok(requests.filter(r=>/^https?:/.test(r.url)).every(r=>r.method==='GET'&&!r.postData&&!r.url.includes('DEMO01')&&!r.url.includes('DEMO02')));
+console.log('Edge file:// passed: GitHub manifest load, update after reopening, corrupt bundle rejection, worker fetch blocked, no DOM/clipboard, 29-field parity, passenger selection/manual edits all five copy payloads, and timed interdiction port selection.');
 socket.close();
 
 }

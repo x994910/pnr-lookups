@@ -37,7 +37,7 @@
     const departure=toNZ(arrival,airports);if(departure.error)warnings.push('Departure NZ time left blank: '+departure.error);
     if(!arrival.arrDate || !arrival.arrTime)warnings.push('Arrival date or time is missing or invalid.');
     if(arrival.operatingCarrier&&arrival.operatingCarrier!==arrival.carrier)warnings.push('Codeshare: displayed flight uses the booked carrier; verify airline contact before sending.');
-    return {arrival,departure,origin:path[0].dep,transits:transits.slice(-2),exit:flights.slice(i+1).find(f=>nz.has(f.dep)&&!nz.has(f.arr)),flights,warnings};
+    return {arrival,departure,path,origin:path[0].dep,transits:transits.slice(-2),exit:flights.slice(i+1).find(f=>nz.has(f.dep)&&!nz.has(f.arr)),flights,warnings};
   }
   function baggage(book,pax,flight) {
     const tagged=book.bags.filter(b=>b.ownerRef&&b.ownerRef===pax.ref);

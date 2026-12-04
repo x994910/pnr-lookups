@@ -10,5 +10,8 @@
     if(d.nationality&&!fields.pdNationality)warnings.push('Nationality code is not mapped; select it manually.');
     if(book.bags.length&&!fields.bdBaggageWeight)warnings.push('Baggage could not be assigned to this passenger; check it manually.');
     if(!Object.keys(ports).length)warnings.push('Airport names are unavailable; airport codes are shown.');
-    return {fields,warnings:[...new Set(warnings)]};
+    const interdictionPorts=(trip.path||[]).filter((leg,index,path)=>index===0||index>=path.length-2).map(leg=>({
+      port:leg.dep,carrier:leg.carrier,flight:flightNo(leg),departure:leg.instant??null
+    }));
+    return {fields,interdictionPorts,warnings:[...new Set(warnings)]};
   }

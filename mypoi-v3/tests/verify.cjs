@@ -1,5 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),test=require('node:test');
-const bundle=process.env.MYPOI_TEST_BUNDLE || 'pnr-engine-1.0.2.js';
+const bundle=process.env.MYPOI_TEST_BUNDLE || (fs.existsSync(__dirname+'/../engine-latest.json')
+  ? require('../engine-latest.json').engine : 'pnr-engine-1.0.2.js');
 const context={Intl,Date};vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../'+bundle,'utf8'),context);const P=context.MyPOIEngine;
 const air=JSON.parse(fs.readFileSync(__dirname+'/../airports.json','utf8'));
 const parse=s=>P.parse(s,2026),first=s=>parse(s).bookings[0];

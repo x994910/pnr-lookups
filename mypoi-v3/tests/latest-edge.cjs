@@ -15,6 +15,8 @@ const sample="TIF+TESTER:I+ALICE MS:A:1'TIF+OTHER:I+BOB:A:2'SSR+DOCS:HK:1:NZ::::
 
 let signedRelease, files={}, browserTraffic=[];
 const candidate=path.join(root,'mypoi-v3');
+const bundle=process.env.MYPOI_TEST_BUNDLE || require('../engine-latest.json').engine;
+const currentVersion=bundle.slice('pnr-engine-'.length,-'.js'.length);
 const {createHash}=require('node:crypto');
 const http=require('node:http');
 const candidatePath=path.join(temp,'latest-mypoi-browser-demo.html');
@@ -44,7 +46,7 @@ const buildPointer=(version,probe)=>{
 };
 
 async function main(){
-await new Promise(r=>server.listen(0,"127.0.0.1",r));buildPointer("1.0.2",false);
+await new Promise(r=>server.listen(0,"127.0.0.1",r));buildPointer(currentVersion,false);
 const port=await until(()=>{try{return fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split(/\r?\n/)[0];}catch{return null;}});
 const tabs=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
 const socket=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
@@ -56,15 +58,15 @@ const ev=async expression=>{const r=await cmd('Runtime.evaluate',{expression,ret
 await cmd('Page.enable');await cmd('Network.enable');
 await cmd('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{
   const actual=window.fetch.bind(window);
-  window.copied=[];window.engineCalls=0;window.rejectEngine=false;
-  Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied.push(text)}});
+  window.copied=[];window.formatted=[];window.engineCalls=0;window.rejectEngine=false;
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied.push(text),write:async ([item])=>{const plain=await (await item.getType('text/plain')).text();const html=await (await item.getType('text/html')).text();window.formatted.push({plain,html});window.copied.push(plain);}}});
   window.fetch=(url,options)=>{
     if(url.includes('/getusers'))return Promise.resolve(new Response(JSON.stringify([{Name:'Sam Example'}])));
     if(url.includes('/api/ports'))return Promise.resolve(new Response(JSON.stringify([{Code:'SIN',Name:'Singapore'},{Code:'AKL',Name:'Auckland'}])));
-    if(location.href.includes('latest-mypoi-browser-demo') && url.startsWith('https://raw.githubusercontent.com/'))return actual('http://127.0.0.1:'+${server.address().port}+'/'+url.split('/').pop(),options);
+    if(url.startsWith('https://raw.githubusercontent.com/'))return actual('http://127.0.0.1:'+${server.address().port}+'/'+url.split('/').pop(),options);
     if(url.endsWith('inter-cont.txt'))return Promise.resolve(new Response('SIN,NZ,Air New Zealand,sample@example.invalid,copy@example.invalid'));
     if(url.includes('pnr-engine-')){window.engineCalls++;if(window.rejectEngine){const hash=options.integrity;options={...options,integrity:hash.slice(0,-1)+(hash.at(-1)==='A'?'B':'A')};}}
-    return actual(url,options);
+    throw Error('Unexpected external browser request');
   };
 })();`});
 
@@ -72,7 +74,7 @@ const outputs=[];
 for(const version of [2,3]){
   await cmd('Page.navigate',{url:pathToFileURL(version===2?path.join(root,'mypoi-v2','MyPOI.html'):candidatePath).href});
   await until(()=>ev("location.href.includes('"+(version===2?'mypoi-v2':'latest-mypoi-browser-demo')+"') && !!document.getElementById('analyse')"));
-  if(version===3) await until(()=>ev("document.getElementById('engineStatus').textContent.includes('1.0.2 — Loaded from GitHub')"));
+  if(version===3) await until(()=>ev("document.getElementById('engineStatus').textContent.includes('"+currentVersion+" — Loaded from GitHub')"));
   await ev("document.getElementById('raw').value="+JSON.stringify(sample));
   await ev("document.getElementById('analyse').click()");
   try{await until(()=>ev("document.getElementById('pdSurname').value==='TESTER'"));}catch(e){throw Error(await ev("document.getElementById('parseNotice').textContent"));}
@@ -83,10 +85,16 @@ for(const version of [2,3]){
   await ev("document.getElementById('interdiction').click()");
   try{await until(()=>ev("document.getElementById('emailStatus').textContent.includes('ready')"));}catch(e){throw Error(await ev("document.getElementById('poiStatus').textContent"));}
   for(const b of ['copyToBtn','copyCcBtn','copySubjectBtn','copyBodyBtn'])await ev('document.getElementById('+JSON.stringify(b)+').click()');
+  await until(()=>ev('window.copied.length===5'));
   const output=await ev("({copied:window.copied,fields:[...document.querySelectorAll('.field input,.field select')].map(e=>e.value)})");
   assert.equal(output.copied.length,5);
   assert.equal(output.copied[0].split('\n').indexOf(sample),29);
-  outputs.push(output);
+  if(version===3){
+    const [body]=await ev('window.formatted');
+    assert.match(body.html, /<table\b/i);
+    assert.match(body.plain, /Alice/i);
+  }
+  outputs.push({...output,copied:output.copied.slice(0,4)});
   await ev("document.querySelectorAll('#passengerList input')[1].click()");
   assert.equal(await ev("document.getElementById('pdGiven').value"),'Bob');
 }
@@ -104,8 +112,8 @@ await ev("document.getElementById('raw').value="+JSON.stringify(sample)+";docume
 await until(()=>ev("document.getElementById('parseNotice').textContent.includes('probe: fetch blocked')"));
 assert.ok(await ev("document.getElementById('parseNotice').textContent.includes('probe: DOM and clipboard unavailable')"));
 assert.ok(!browserTraffic.includes('/probe'));
-buildPointer('1.0.2',false);
-files['pnr-engine-1.0.2.js']=Buffer.from('modified');
+buildPointer(currentVersion,false);
+files[bundle]=Buffer.from('modified');
 await cmd('Page.reload',{ignoreCache:true});
 await until(()=>ev("document.getElementById('engineStatus')?.textContent.includes('file verification failed')"));
 assert.ok(requests.filter(r=>/^https?:/.test(r.url)).every(r=>r.method==='GET'&&!r.postData&&!r.url.includes('DEMO01')));

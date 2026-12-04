@@ -8,10 +8,12 @@ Engine 1.0.3 combines the TIF additional-name correction with the duplicate pass
 
 ## Future updates
 
-1. Work on the mypoi-v3-latest branch. Change the engine source or reference data and add synthetic regression coverage as appropriate.
-2. For changed engine code, build a new version with node build.cjs VERSION and run node build.cjs VERSION --check. Set MYPOI_TEST_BUNDLE to pnr-engine-VERSION.js for node --test tests/verify.cjs. Run node sync-loader.cjs --check. The local Edge workflow is available with node tests/latest-edge.cjs and uses engines 1.0.2 and 1.0.1 as test fixtures.
+1. Run `node tests/regression.cjs` before editing to capture the baseline. Change the v3 source or reference data and add synthetic regression coverage as appropriate.
+2. Repeat `node tests/regression.cjs` after editing. For a new engine, build and verify the versioned bundle, then run `node tests/regression.cjs pnr-engine-VERSION.js` against it. Run `node sync-loader.cjs --check` if the loader changes.
 3. Commit the reviewed files. Run node make-latest.cjs COMMIT VERSION engine-latest-next.json, then replace engine-latest.json with that generated manifest and commit it. Publish both commits. No office HTML change is needed for compatible engine or asset changes.
 4. Reopen the local HTML to confirm the displayed version. For rollback, regenerate the pointer for an earlier reviewed commit and version. A missing or failed download stops analysis. Use the separate pinned fallback copy when needed.
+
+The regression command uses Node.js 22 or later and local Edge (`MYPOI_EDGE` can override its location). It runs parser checks and opens the actual HTML with fictional input, local release assets, and mocked office services and clipboard. Record the engine version and before/after results in the Notion playbook.
 
 ## Releasing from your phone
 

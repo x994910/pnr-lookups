@@ -70,6 +70,12 @@ await cmd('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{
   };
 })();`});
 
+function assertEmailLineBreaks(html){
+  assert.doesNotMatch(html, /margin:\s*0\s+0\s+\d+pt/);
+  assert.match(html, /<p style="margin:0">Kia Ora,<\/p><p style="margin:0"><br><\/p><p style="margin:0">ATTENTION:/);
+  assert.match(html, /<\/table><p style="margin:0"><br><\/p>/);
+}
+
 const outputs=[];
 for(const version of [2,3]){
   await cmd('Page.navigate',{url:pathToFileURL(version===2?path.join(root,'mypoi-v2','MyPOI.html'):candidatePath).href});
@@ -100,6 +106,7 @@ for(const version of [2,3]){
     assert.doesNotMatch(await ev('window.copied[5]'), /2 passengers/i);
     assert.doesNotMatch(await ev('window.formatted[1].plain'), /Bob/i);
     assert.match(body.html, /<table\b/i);
+    assertEmailLineBreaks(body.html);
     assert.match(body.plain, /Alice/i);
   }
   outputs.push({...output,copied:output.copied.slice(0,3)});
@@ -119,6 +126,9 @@ await ev("document.getElementById('copyBodyBtn').click()");
 await until(()=>ev('window.formatted.length===3'));
 assert.match(await ev('window.formatted[2].plain'), /乘客 2/);
 assert.match(await ev('window.formatted[2].plain'), /Bob/i);
+const bilingualHtml=await ev('window.formatted[2].html');
+assertEmailLineBreaks(bilingualHtml);
+assert.match(bilingualHtml, /ATTENTION:[^<]+<\/p><p style="margin:0">请注意：/);
 assert.equal(await ev("document.getElementById('ccField').value"),'alo@example.invalid; regional@example.invalid');
 await ev("document.getElementById('copyCcBtn').click()");
 await until(()=>ev("window.copied.at(-1)==='alo@example.invalid; regional@example.invalid'"));

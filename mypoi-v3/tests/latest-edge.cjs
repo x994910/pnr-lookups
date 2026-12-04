@@ -23,7 +23,7 @@ const candidatePath=path.join(temp,'latest-mypoi-browser-demo.html');
 fs.copyFileSync(path.join(candidate,'MyPOI.html'),candidatePath);
 const assetNames=['nationalities.json','airports.json','profile-codes.txt','poi-notes.txt','inter-cont.txt','email-subject.txt','interdiction-email.txt'];
 for(const name of assetNames) files[name]=fs.readFileSync(path.join(candidate,name));
-files['inter-cont.txt']=Buffer.from('SIN,NZ,Air New Zealand,sample@example.invalid,copy@example.invalid\nHKG,NZ,Air New Zealand,hkg@example.invalid,copy@example.invalid');
+files['inter-cont.txt']=Buffer.from('SIN,NZ,Air New Zealand,sample@example.invalid,copy@example.invalid\nHKG,NZ,Air New Zealand,hkg@example.invalid\nALO, HKG, alo@example.invalid; regional@example.invalid');
 const server=http.createServer((req,res)=>{
   browserTraffic.push(req.url);
   res.setHeader('Access-Control-Allow-Origin','*');
@@ -119,6 +119,9 @@ await ev("document.getElementById('copyBodyBtn').click()");
 await until(()=>ev('window.formatted.length===3'));
 assert.match(await ev('window.formatted[2].plain'), /乘客 2/);
 assert.match(await ev('window.formatted[2].plain'), /Bob/i);
+assert.equal(await ev("document.getElementById('ccField').value"),'alo@example.invalid; regional@example.invalid');
+await ev("document.getElementById('copyCcBtn').click()");
+await until(()=>ev("window.copied.at(-1)==='alo@example.invalid; regional@example.invalid'"));
 if (process.env.MYPOI_SCREENSHOT) {
   const shot=await cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
   fs.writeFileSync(process.env.MYPOI_SCREENSHOT,Buffer.from(shot.data,'base64'));

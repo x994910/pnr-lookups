@@ -6,6 +6,14 @@ The GitHub branch is the trust source for this copy. A branch editor could chang
 
 Engine 1.0.3 combines the TIF additional-name correction with the duplicate passport correction. See RULES.md. The pinned copies remain available for fallback. Test the new copy on the managed work computer and use the pinned fallback while workplace approval is pending.
 
+## Interdiction email contacts
+
+Keep each airline's To and airline-specific CC recipients on its airline row in
+inter-cont.txt. Add a row such as `ALO, DXB, first@example.invalid; second@example.invalid`
+to add port-wide CC recipients to every configured airline at DXB. Remove the row
+when the port has no ALO coverage, or remove an individual address when the
+officer changes. Commas and semicolons are supported between CC addresses.
+
 ## Future updates
 
 1. Run `node tests/regression.cjs` before editing to capture the baseline. Change the v3 source or reference data and add synthetic regression coverage as appropriate.

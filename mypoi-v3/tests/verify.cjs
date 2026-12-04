@@ -51,6 +51,23 @@ testCase('Quoted commas in CSV',()=>assert.equal(P.csv('code,name\nUS,"United St
 testCase('Contacts duplicate keys preserve all recipients',()=>{const c=P.contacts('Interdiction_Port, Airline_Code, Airline_Name, To, CC\nSIN,NZ,Air Test,a@example.invalid,\nSIN,NZ,Air Test,b@example.invalid,c@example.invalid');assert.equal(c['SIN|NZ'].to.length,2);});
 testCase('Text template substitution is literal and non-executable',()=>assert.equal(P.fillTemplate('{{given}} / {{al}}',{given:'<img src=x>',al:'Test'}),'<img src=x> / Test'));
 testCase('Unknown template placeholder fails clearly',()=>assert.throws(()=>P.fillTemplate('{{unknown}}',{})));
+testCase('Port ALO CC applies to each configured airline and preserves airline CC',()=>{
+  const data=['Interdiction_Port,Airline_Code,Airline_Name,To,CC',
+    'ALO, DXB, shared@example.invalid; second@example.invalid, third@example.invalid',
+    'DXB,EK,Air Test,first@example.invalid, airline@example.invalid; SHARED@example.invalid',
+    'DXB,NZ,Air Test,next@example.invalid',
+    'SIN,NZ,Air Test,singapore@example.invalid',
+    'ALO, DXB, third@example.invalid; fourth@example.invalid',
+    'ALO, SIN,', 'ALO, HKG, hongkong@example.invalid'].join('\n');
+  const records=P.contacts(data);
+  assert.equal(records['DXB|EK'].to.join('; '),'first@example.invalid');
+  assert.equal(records['DXB|EK'].cc.join('; '),'airline@example.invalid; SHARED@example.invalid; second@example.invalid; third@example.invalid; fourth@example.invalid');
+  assert.equal(records['DXB|NZ'].cc.join('; '),'shared@example.invalid; second@example.invalid; third@example.invalid; fourth@example.invalid');
+  assert.equal(records['SIN|NZ'].cc.length,0);
+  assert.equal(records['HKG|NZ'],undefined);
+  const withoutAlo=data.split('\n').filter(row=>!row.startsWith('ALO, DXB,')).join('\n');
+  assert.equal(P.contacts(withoutAlo)['DXB|NZ'].cc.length,0);
+});
 testCase('Current GitHub copied reference formats validate',()=>{assert.ok(Object.keys(P.contacts(fs.readFileSync(__dirname+'/../inter-cont.txt','utf8'))).length>20);const n=JSON.parse(fs.readFileSync(__dirname+'/../nationalities.json','utf8'));assert.equal(n.codes.NZL,'New Zealand');assert.equal(n.codes.USA,'United States of America');});
 
 testCase('Each UNH message owns its header itinerary and passenger references',()=>{

@@ -408,7 +408,7 @@ button:disabled { opacity:.55; cursor:wait; }
   'use strict';
 // BEGIN RELEASE LOADER
 const RELEASE_ROOT = 'https://raw.githubusercontent.com/x994910/pnr-lookups/';
-const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v3-td-alert/mypoi-v3/engine-latest.json';
+const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v3-latest/mypoi-v3/engine-latest.json';
 const LOADER_VERSION = 1;
 const ENGINE_API = 1;
 const ASSETS = ['nationalities.json','airports.json','profile-codes.txt','poi-notes.txt',
@@ -631,7 +631,9 @@ function loadRelease() {
     $('interdictionEmailBox').style.display='none';$('tdAlertBox').style.display='block';
     const stamp=fingerprint();
     const ok=await copy('Interdiction in progress - refer to CMS');
-    if(stamp===fingerprint()&&state.poiCopied)notice('tdAlertStatus',ok?'Copied TD alert text':'TD alert copy failed',!ok);
+    if(stamp!==fingerprint()||!state.poiCopied)return;
+    if(ok)notice('poiStatus','');
+    notice('tdAlertStatus',ok?'Copied TD alert text':'TD alert copy failed',!ok);
   }
   function resetAnalysis(){state.generation++;state.parsed=null;state.pax=null;state.book=null;state.forms.clear();invalidateCopy();
     ['passengerBox','personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display='none');$('passengerList').replaceChildren();apply({});notice('parseNotice','');notice('poiStatus','');
@@ -676,7 +678,7 @@ function loadRelease() {
   async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint();$('poi').disabled=true;
     try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||!isCurrent())throw Error('Details changed; copy again.');
       const text=FORM_IDS.map(id=>oneLine(getField(id))).join('\n')+'\n'+state.raw.replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n---NEXT---\n'+notes;
-      const ok=await copy(text);if(stamp!==fingerprint())return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
+      const ok=await copy(text);if(stamp!==fingerprint())return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';if(ok)notice('tdAlertStatus','');notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
     }catch(e){notice('poiStatus',e.message,true);}finally{$('poi').disabled=false;}
   }
   function emailValues(){return {

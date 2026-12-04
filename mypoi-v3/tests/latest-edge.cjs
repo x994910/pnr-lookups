@@ -80,7 +80,7 @@ const outputs=[];
 for(const version of [2,3]){
   await cmd('Page.navigate',{url:pathToFileURL(version===2?path.join(root,'mypoi-v2','MyPOI.html'):candidatePath).href});
   await until(()=>ev("location.href.includes('"+(version===2?'mypoi-v2':'latest-mypoi-browser-demo')+"') && !!document.getElementById('analyse')"));
-  if(version===3) await until(()=>ev("document.getElementById('engineStatus').textContent.includes('"+currentVersion+" — Loaded from GitHub')"));
+  try { if(version===3) await until(()=>ev("document.getElementById('engineStatus').textContent.includes('"+currentVersion+" — Loaded from GitHub')")); } catch (error) { throw Error(await ev("document.getElementById('engineStatus')?.textContent") || error.message); }
   await ev("document.getElementById('raw').value="+JSON.stringify(sample));
   await ev("document.getElementById('analyse').click()");
   try{await until(()=>ev("document.getElementById('pdSurname').value==='TESTER'"));}catch(e){throw Error(await ev("document.getElementById('parseNotice').textContent"));}
@@ -164,6 +164,8 @@ assert.equal(await ev("document.getElementById('tdAlert').textContent.trim()"),'
 assert.notEqual(await ev("getComputedStyle(document.getElementById('tdAlert')).display"),'none');
 await ev("document.getElementById('tdAlert').click()");
 await until(()=>ev("document.getElementById('tdAlertStatus').textContent==='Copied TD alert text'"));
+assert.equal(await ev("document.getElementById('poiStatus').textContent"),'');
+assert.equal(await ev("getComputedStyle(document.getElementById('poiStatus')).display"),'none');
 assert.equal(await ev('window.copied.at(-1)'),'Interdiction in progress - refer to CMS');
 assert.equal(await ev("getComputedStyle(document.getElementById('interdictionEmailBox')).display"),'none');
 assert.deepEqual(await ev("[...document.querySelectorAll('#tdAlertBox dt,#tdAlertBox dd')].map(el=>el.textContent)"),['Code','Risk Profile','Informant','Risk Targetting Programme']);

@@ -34,6 +34,11 @@ font: 13px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono"
 /* INTERDICTION button, only visible after POI click (controlled by JS) */
 #interdiction { display:none; background:#d7ecff; }
 #interdiction:hover { background:#cbe6ff; }
+#tdAlert,#tdAlertBox { display:none; }
+#tdAlert { color:#a11d27; }
+#tdAlert svg { width:1.25em; height:1.25em; vertical-align:middle; }
+#tdAlertBox dl { display:grid; grid-template-columns:max-content 1fr; gap:0.35rem 0.8rem; margin:0; }
+#tdAlertBox dd { margin:0; }
 
 /* Floating hover text that follows the mouse inside the button */
 .floating-tip{
@@ -170,6 +175,15 @@ button:disabled { opacity:.55; cursor:wait; }
   <button id="analyse" type="button" aria-label="Analyse PNR">🔍</button>
   <button id="poi" type="button" aria-label="Copy POI details" class="floating-tip" data-tip="Person of Interest (POI)">📋</button>
   <button id="interdiction" type="button" aria-label="Prepare interdiction email" class="floating-tip" data-tip="Interdiction">🛫</button>
+  <button id="tdAlert" type="button" aria-label="TD Alert" class="floating-tip" data-tip="TD Alert">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <rect x="5" y="2.5" width="14" height="19" rx="2"/>
+      <circle cx="12" cy="10.5" r="4"/>
+      <ellipse cx="12" cy="10.5" rx="1.7" ry="4"/>
+      <path d="M8 10.5h8M9 17h6"/>
+    </svg>
+  </button>
+  <span id="tdAlertStatus" class="status" aria-live="polite"></span>
   <span id="poiStatus" class="status" aria-live="polite"></span>
 </div>
 <div id="loadNotice" class="status" role="status"></div>
@@ -207,6 +221,11 @@ button:disabled { opacity:.55; cursor:wait; }
     <span id="emailStatus" class="status" aria-live="polite"></span>
   </div>
 </div>
+</fieldset>
+
+<fieldset id="tdAlertBox">
+<legend>Travel Document (TD) Alert</legend>
+<dl><dt>Code</dt><dd>Risk Profile</dd><dt>Informant</dt><dd>Risk Targetting Programme</dd></dl>
 </fieldset>
 
 <fieldset id="passengerBox">
@@ -592,12 +611,28 @@ function loadRelease() {
   const apply=fields=>{for(const id of FORM_IDS)setField(id,fields[id]||'');indicators();};
   function notice(id,text,bad=false){const el=$(id);el.textContent=text;el.className='status '+(bad?'bad':'ok');el.style.display=text?'block':'none';}
   function options(id,items){const el=$(id),old=el.value;el.replaceChildren(new Option('',''));for(const item of items)el.add(new Option(item.text??item,item.value??item));el.value=old;}
-  function indicators(){for(const [text,id] of [['AMS Number','pdAms'],['Profile Code 1','tdProfile1'],['POI Source','tdPoiSource'],['ALO Involved','tdAloInvolved'],['Interdiction Officer','tdOfficer']]){
-    const label=[...document.querySelectorAll('.label')].find(l=>l.textContent.trim()===text);label?.classList.toggle('missing',!getField(id));
-  }}
+  function indicators(){
+    for(const field of document.querySelectorAll('#personalBox .field,#travelBox .field,#bookingBox .field')){
+      const controls=[...field.querySelectorAll('input,select')];
+      const missing=controls.some(control=>control.type==='radio'
+        ? !controls.some(option=>option.checked) : !control.value.trim());
+      field.querySelector('.label')?.classList.toggle('missing',missing);
+    }
+  }
   let emailRequest=0;
   function invalidateEmail(){emailRequest++;state.email=null;$('interdictionEmailBox').style.display='none';}
-  function invalidateCopy(){state.poiCopied=false;$('interdiction').style.display='none';invalidateEmail();}
+  let selectedEmailLeg;
+  function invalidateCopy(){
+    state.poiCopied=false;$('interdiction').style.display='none';$('tdAlert').style.display='none';
+    $('tdAlertBox').style.display='none';notice('tdAlertStatus','');invalidateEmail();
+  }
+  async function copyTDAlert(){
+    if(!state.poiCopied||!isCurrent())return;
+    $('interdictionEmailBox').style.display='none';$('tdAlertBox').style.display='block';
+    const stamp=fingerprint();
+    const ok=await copy('Interdiction in progress - refer to CMS');
+    if(stamp===fingerprint()&&state.poiCopied)notice('tdAlertStatus',ok?'Copied TD alert text':'TD alert copy failed',!ok);
+  }
   function resetAnalysis(){state.generation++;state.parsed=null;state.pax=null;state.book=null;state.forms.clear();invalidateCopy();
     ['passengerBox','personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display='none');$('passengerList').replaceChildren();apply({});notice('parseNotice','');notice('poiStatus','');
   }
@@ -618,7 +653,7 @@ function loadRelease() {
   }catch(e){/* Internal service is optional enrichment; codes remain editable. No invented names. */}}
   function selectPassenger(id){if(state.pax)state.forms.set(state.pax.id,snapshot());
     const book=state.parsed.bookings.find(b=>b.passengers.some(p=>p.id===id)),pax=book?.passengers.find(p=>p.id===id);if(!pax)return;
-    state.book=book;state.pax=pax;invalidateCopy();const derived=pax.derived;apply(state.forms.get(id)||derived.fields);notice('parseNotice',derived.warnings.join('\n'),true);
+    state.book=book;state.pax=pax;selectedEmailLeg=null;invalidateCopy();const derived=pax.derived;apply(state.forms.get(id)||derived.fields);notice('parseNotice',derived.warnings.join('\n'),true);
     ['personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display=id==='poi'?'inline-block':'block');
   }
   async function analyse(){resetAnalysis();const generation=state.generation,raw=$('raw').value;if(!raw.trim())return;$('analyse').disabled=true;
@@ -661,11 +696,11 @@ function loadRelease() {
     const port=value('pdInterdiction').toUpperCase().match(/^([A-Z]{3})\b/)?.[1]||'';
     const flight=value('tdFlightNumber').toUpperCase();
     const carrier=flight.match(/^([A-Z0-9]{2})(?=\d)/)?.[1]||'';
-    const manual=port!==fields.pdInterdiction?.slice(0,3)||flight!==fields.tdFlightNumber;
+    const manual=(port!==fields.pdInterdiction?.slice(0,3)&&port!==selectedEmailLeg?.port)||flight!==fields.tdFlightNumber;
     const legs=!manual&&interdictionPorts?.length?interdictionPorts:[{port,carrier,flight,departure:null}];
     const now=Date.now();
     const timed=legs.filter(leg=>Number.isFinite(leg.departure)).sort((a,b)=>a.departure-b.departure);
-    const selected=timed.find(leg=>leg.departure>now)||timed.at(-1)||legs.at(-1);
+    const selected=legs.includes(selectedEmailLeg)?selectedEmailLeg:timed.find(leg=>leg.departure>now)||timed.at(-1)||legs.at(-1);
     const choices=$('emailPortOptions');
     choices.replaceChildren();
     for(const leg of legs){
@@ -677,10 +712,17 @@ function loadRelease() {
       row.append(input,' ',text);choices.append(row);
     }
     showEmailPassengerOptions();
+    $('tdAlertBox').style.display='none';notice('tdAlertStatus','');$('tdAlert').style.display='inline-block';
     $('interdictionEmailBox').style.display='block';
     loadEmailForPort(selected);
   }
   async function loadEmailForPort(leg){
+    selectedEmailLeg=leg;
+    if(leg.port&&value('pdInterdiction').slice(0,3).toUpperCase()!==leg.port){
+      const name=state.ports[leg.port];
+      setField('pdInterdiction',name?leg.port+' '+name:leg.port);
+      indicators();
+    }
     const request=++emailRequest,stamp=fingerprint();
     state.email=null;
     $('toField').value='';$('ccField').value='';$('ccRow').style.display='none';
@@ -808,12 +850,12 @@ function loadRelease() {
   $('tdOfficer').addEventListener('input',()=>{clearTimeout(officerTimer);officerTimer=setTimeout(async()=>{try{const names=await officers(),q=value('tdOfficer').toLowerCase();$('officerList').replaceChildren();for(const n of names.filter(n=>n.toLowerCase().includes(q)).slice(0,50))$('officerList').append(new Option(n,n));}catch(e){$('tdOfficer').title='Officer lookup unavailable; type the name manually.';}},200);});
   $('analyse').addEventListener('click',analyse);$('raw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!$('analyse').disabled)analyse();}});
   $('raw').addEventListener('input',resetAnalysis);$('passengerList').addEventListener('change',e=>{if(e.target.name==='passenger')selectPassenger(e.target.value);});
-  for(const id of FORM_IDS.filter(id=>id!=='tdAloInvolved')){const el=$(id);el.addEventListener('input',()=>{invalidateCopy();indicators();});el.addEventListener('change',()=>{invalidateCopy();indicators();});}
+  for(const id of FORM_IDS.filter(id=>id!=='tdAloInvolved')){const el=$(id);const changed=()=>{if(id==='pdInterdiction'||id==='tdFlightNumber')selectedEmailLeg=null;invalidateCopy();indicators();};el.addEventListener('input',changed);el.addEventListener('change',changed);}
   document.querySelectorAll('[name="tdAloInvolved"]').forEach(el=>el.addEventListener('change',()=>{invalidateCopy();indicators();}));
-  $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);
+  $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);$('tdAlert').addEventListener('click',copyTDAlert);
   for(const [id,key] of [['copyToBtn','to'],['copyCcBtn','cc'],['copySubjectBtn','subject'],['copyBodyBtn','body']])$(id).addEventListener('click',()=>copyEmail(key));
   for(const [id,max] of [['tdArrHour',23],['tdArrMin',59],['tdDepHour',23],['tdDepMin',59]])options(id,Array.from({length:max+1},(_,i)=>String(i).padStart(2,'0')));
-  for(const id of ['poi','interdiction']){const el=$(id);el.addEventListener('mouseenter',()=>el.classList.add('tip-on'));el.addEventListener('mouseleave',()=>el.classList.remove('tip-on'));el.addEventListener('mousemove',e=>{el.style.setProperty('--tip-x',e.offsetX+'px');el.style.setProperty('--tip-y',e.offsetY+'px');});}
+  for(const id of ['poi','interdiction','tdAlert']){const el=$(id);el.addEventListener('mouseenter',()=>el.classList.add('tip-on'));el.addEventListener('mouseleave',()=>el.classList.remove('tip-on'));el.addEventListener('mousemove',e=>{el.style.setProperty('--tip-x',e.offsetX+'px');el.style.setProperty('--tip-y',e.offsetY+'px');});}
   // Label existing fields for assistive technology without altering their visual layout.
   document.querySelectorAll('.field').forEach((field,i)=>{const label=field.querySelector('.label');if(!label)return;label.id='field_label_'+i;field.querySelectorAll('input,select').forEach(el=>el.setAttribute('aria-labelledby',label.id));});
   indicators();loadRelease().catch(()=>{});loadPorts();

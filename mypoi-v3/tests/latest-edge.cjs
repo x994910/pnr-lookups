@@ -135,6 +135,10 @@ await until(()=>ev("window.copied.at(-1)==='alo@example.invalid; regional@exampl
 const itinerary="TIF+TESTER:I+ALICE:A:1'TIF+OTHER:I+BOB:A:2'RCI+NZ:DEMO02'TVL+161126:1400:161126:1700+KIX+HKG+JL+123:Y'TVL+161126:1930:161126:2200+HKG+SIN+HX+456:Y'TVL+161126:2300:171126:1330+SIN+AKL+NZ+281:Y'";
 await ev("Date.now=()=>Date.UTC(2026,10,16,11);document.getElementById('raw').value="+JSON.stringify(itinerary)+";document.getElementById('analyse').click()");
 await until(()=>ev("document.getElementById('tdPnrNumber').value==='DEMO02'"));
+assert.equal(await ev("getComputedStyle(document.getElementById('tdAlert')).display"),'none');
+assert.ok(await ev("document.getElementById('pdAms').closest('.field').querySelector('.label').classList.contains('missing')"));
+assert.ok(await ev("document.getElementById('bdReturnDate').closest('.field').querySelector('.label').classList.contains('missing')"));
+assert.ok(await ev("!document.getElementById('pdSurname').closest('.field').querySelector('.label').classList.contains('missing')"));
 await ev("document.getElementById('pdAms').value='123';document.getElementById('pdAms').dispatchEvent(new Event('input'));document.getElementById('poi').click()");
 await until(()=>ev("document.getElementById('poiStatus').textContent.includes('Copied')"));
 await ev("document.getElementById('interdiction').click()");
@@ -148,11 +152,26 @@ assert.doesNotMatch(await ev("document.getElementById('emailPassengerOptions').t
 assert.equal(await ev("document.querySelector('#emailPortOptions label').getBoundingClientRect().top===document.querySelector('#emailPassengerOptions label').getBoundingClientRect().top"),true);
 await ev("document.querySelector('#emailPassengerOptions input').click();document.querySelector('input[name=emailPort][value=KIX]').click()");
 await until(()=>ev("document.getElementById('toField').value==='kix@example.invalid'"));
+assert.equal(await ev("document.getElementById('pdInterdiction').value"),'KIX');
 assert.equal(await ev("document.querySelector('#emailPassengerOptions input').checked"),false);
 assert.equal(await ev("document.getElementById('ccField').value"),'');
 assert.match(await ev("document.getElementById('interdictionEmailHeader').textContent"),/NZ281 at KIX/);
 await ev("document.querySelector('input[name=emailPort][value=SIN]').click()");
 await until(()=>ev("document.getElementById('toField').value==='sample@example.invalid'"));
+assert.match(await ev("document.getElementById('pdInterdiction').value"),/^SIN\b/);
+assert.ok(await ev("!document.getElementById('pdAms').closest('.field').querySelector('.label').classList.contains('missing')"));
+assert.equal(await ev("document.getElementById('tdAlert').textContent.trim()"),'');
+assert.notEqual(await ev("getComputedStyle(document.getElementById('tdAlert')).display"),'none');
+await ev("document.getElementById('tdAlert').click()");
+await until(()=>ev("document.getElementById('tdAlertStatus').textContent==='Copied TD alert text'"));
+assert.equal(await ev('window.copied.at(-1)'),'Interdiction in progress - refer to CMS');
+assert.equal(await ev("getComputedStyle(document.getElementById('interdictionEmailBox')).display"),'none');
+assert.deepEqual(await ev("[...document.querySelectorAll('#tdAlertBox dt,#tdAlertBox dd')].map(el=>el.textContent)"),['Code','Risk Profile','Informant','Risk Targetting Programme']);
+assert.doesNotMatch(await ev("document.getElementById('tdAlertBox').textContent"),/Interdiction in progress/);
+await ev("document.getElementById('interdiction').click()");
+await until(()=>ev("document.getElementById('toField').value==='sample@example.invalid'"));
+assert.equal(await ev("document.querySelector('input[name=emailPort]:checked').value"),'SIN');
+assert.equal(await ev("getComputedStyle(document.getElementById('tdAlertBox')).display"),'none');
 if (process.env.MYPOI_SCREENSHOT) {
   const shot=await cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
   fs.writeFileSync(process.env.MYPOI_SCREENSHOT,Buffer.from(shot.data,'base64'));
@@ -170,7 +189,7 @@ files[bundle]=Buffer.from('modified');
 await cmd('Page.reload',{ignoreCache:true});
 await until(()=>ev("document.getElementById('engineStatus')?.textContent.includes('file verification failed')"));
 assert.ok(requests.filter(r=>/^https?:/.test(r.url)).every(r=>r.method==='GET'&&!r.postData&&!r.url.includes('DEMO01')&&!r.url.includes('DEMO02')));
-console.log('Edge file:// passed: GitHub manifest load, update after reopening, corrupt bundle rejection, worker fetch blocked, no DOM/clipboard, 29-field parity, passenger selection/manual edits all five copy payloads, and timed interdiction port selection.');
+console.log('Edge file:// passed: GitHub manifest load, update after reopening, corrupt bundle rejection, worker fetch blocked, no DOM/clipboard, 29-field parity, passenger selection/manual edits all five copy payloads, timed interdiction port selection, missing-field highlighting and the TD alert clipboard workflow.');
 socket.close();
 
 }

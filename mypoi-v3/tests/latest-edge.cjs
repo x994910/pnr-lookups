@@ -133,7 +133,7 @@ assert.match(bilingualHtml, /ATTENTION:[^<]+<\/p><p style="margin:0">请注意�
 assert.equal(await ev("document.getElementById('ccField').value"),'alo@example.invalid; regional@example.invalid');
 await ev("document.getElementById('copyCcBtn').click()");
 await until(()=>ev("window.copied.at(-1)==='alo@example.invalid; regional@example.invalid'"));
-const itinerary="TIF+TESTER:I+ALICE:A:1'TIF+OTHER:I+BOB:A:2'RCI+NZ:DEMO02'TVL+161126:1400:161126:1700+KIX+HKG+JL+123:Y'TVL+161126:1930:161126:2200+HKG+SIN+HX+456:Y'TVL+161126:2300:171126:1330+SIN+AKL+NZ+281:Y'";
+const itinerary="TIF+TESTER:I+ALICE:A:1'TIF+OTHER:I+BOB:A:2'SSR+DOCS:HK:1:NZ:::::/P/AUS/TEST0001/NZL/12JAN90/F/12JAN30/TESTER/ALICE+::1'SSR+DOCS:HK:1:NZ:::::/P/NZL/TEST0002/AUS/15MAY92/M/15MAY30/OTHER/BOB+::2'RCI+NZ:DEMO02'TVL+161126:1400:161126:1700+KIX+HKG+JL+123:Y'TVL+161126:1930:161126:2200+HKG+SIN+HX+456:Y'TVL+161126:2300:171126:1330+SIN+AKL+NZ+281:Y'";
 await ev("Date.now=()=>Date.UTC(2026,10,16,11);document.getElementById('raw').value="+JSON.stringify(itinerary)+";document.getElementById('analyse').click()");
 await until(()=>ev("document.getElementById('tdPnrNumber').value==='DEMO02'"));
 assert.equal(await ev("getComputedStyle(document.getElementById('tdAlert')).display"),'none');
@@ -169,12 +169,24 @@ assert.equal(await ev("document.getElementById('poiStatus').textContent"),'');
 assert.equal(await ev("getComputedStyle(document.getElementById('poiStatus')).display"),'none');
 assert.equal(await ev('window.copied.at(-1)'),'Interdiction in progress - refer to CMS');
 assert.equal(await ev("getComputedStyle(document.getElementById('interdictionEmailBox')).display"),'none');
-assert.deepEqual(await ev("[...document.querySelectorAll('#tdAlertBox dt,#tdAlertBox dd')].map(el=>el.textContent)"),['Code','Risk Profile','Informant','Risk Targetting Programme']);
+assert.equal(await ev("document.querySelector('#tdAlertBox legend').textContent"),'AMS - Add Travel Document Alert');
+assert.deepEqual(await ev("[...document.querySelectorAll('#tdAlertBox dt,#tdAlertBox dd')].map(el=>el.textContent)"),[
+  'Issuing State','New Zealand','Serial Number','TEST0001','Code','Risk Profile','Informant','Risk Targetting Programme','Authorised',''
+]);
+assert.deepEqual(await ev("(() => { const box = document.getElementById('tdAlertAuthorised'); box.click(); return [box.checked,box.disabled,getComputedStyle(box).filter]; })()"),[true,true,'grayscale(1)']);
 assert.doesNotMatch(await ev("document.getElementById('tdAlertBox').textContent"),/Interdiction in progress/);
 await ev("document.getElementById('interdiction').click()");
 await until(()=>ev("document.getElementById('toField').value==='sample@example.invalid'"));
 assert.equal(await ev("document.querySelector('input[name=emailPort]:checked').value"),'SIN');
 assert.equal(await ev("getComputedStyle(document.getElementById('tdAlertBox')).display"),'none');
+await ev("document.querySelectorAll('#passengerList input')[1].click()");
+assert.equal(await ev("getComputedStyle(document.getElementById('tdAlert')).display"),'none');
+await ev("document.getElementById('pdAms').value='456';document.getElementById('pdAms').dispatchEvent(new Event('input'));document.getElementById('poi').click()");
+await until(()=>ev("document.getElementById('poiStatus').textContent.includes('Copied')"));
+await ev("document.getElementById('interdiction').click()");
+await until(()=>ev("getComputedStyle(document.getElementById('tdAlert')).display!=='none'"));
+await ev("document.getElementById('tdAlert').click()");
+assert.deepEqual(await ev("['tdAlertIssuingState','tdAlertSerialNumber'].map(id=>document.getElementById(id).textContent)"),['Australia','TEST0002']);
 if (process.env.MYPOI_SCREENSHOT) {
   const shot=await cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
   fs.writeFileSync(process.env.MYPOI_SCREENSHOT,Buffer.from(shot.data,'base64'));

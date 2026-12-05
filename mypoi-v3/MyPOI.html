@@ -39,6 +39,7 @@ font: 13px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono"
 #tdAlert svg { width:1.25em; height:1.25em; vertical-align:middle; }
 #tdAlertBox dl { display:grid; grid-template-columns:max-content 1fr; gap:0.35rem 0.8rem; margin:0; }
 #tdAlertBox dd { margin:0; }
+#tdAlertAuthorised { margin:0; vertical-align:middle; filter:grayscale(1); }
 
 /* Floating hover text that follows the mouse inside the button */
 .floating-tip{
@@ -175,7 +176,7 @@ button:disabled { opacity:.55; cursor:wait; }
   <button id="analyse" type="button" aria-label="Analyse PNR">🔍</button>
   <button id="poi" type="button" aria-label="Copy POI details" class="floating-tip" data-tip="Person of Interest (POI)">📋</button>
   <button id="interdiction" type="button" aria-label="Prepare interdiction email" class="floating-tip" data-tip="Interdiction">🛫</button>
-  <button id="tdAlert" type="button" aria-label="TD Alert" class="floating-tip" data-tip="TD Alert">
+  <button id="tdAlert" type="button" aria-label="AMS - Add Travel Document Alert" class="floating-tip" data-tip="AMS - Add Travel Document Alert">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
       <rect x="5" y="2.5" width="14" height="19" rx="2"/>
       <circle cx="12" cy="10.5" r="4"/>
@@ -224,8 +225,15 @@ button:disabled { opacity:.55; cursor:wait; }
 </fieldset>
 
 <fieldset id="tdAlertBox">
-<legend>Travel Document (TD) Alert</legend>
-<dl><dt>Code</dt><dd>Risk Profile</dd><dt>Informant</dt><dd>Risk Targetting Programme</dd></dl>
+<legend>AMS - Add Travel Document Alert</legend>
+<dl>
+  <dt>Issuing State</dt><dd id="tdAlertIssuingState"></dd>
+  <dt>Serial Number</dt><dd id="tdAlertSerialNumber"></dd>
+  <dt>Code</dt><dd>Risk Profile</dd>
+  <dt>Informant</dt><dd>Risk Targetting Programme</dd>
+  <dt id="tdAlertAuthorisedLabel">Authorised</dt>
+  <dd><input id="tdAlertAuthorised" type="checkbox" aria-labelledby="tdAlertAuthorisedLabel" checked disabled /></dd>
+</dl>
 </fieldset>
 
 <fieldset id="passengerBox">
@@ -628,6 +636,9 @@ function loadRelease() {
   }
   async function copyTDAlert(){
     if(!state.poiCopied||!isCurrent())return;
+    const {pdNationality,pdPassport}=state.pax.derived.fields;
+    $('tdAlertIssuingState').textContent=pdPassport?pdNationality:'';
+    $('tdAlertSerialNumber').textContent=pdPassport;
     $('interdictionEmailBox').style.display='none';$('tdAlertBox').style.display='block';
     const stamp=fingerprint();
     const ok=await copy('Interdiction in progress - refer to CMS');

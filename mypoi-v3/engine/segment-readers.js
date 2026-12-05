@@ -25,7 +25,7 @@
   }
   function readDOCS(s, year) {
     if (s.c[0]?.[0] !== 'DOCS') return null;
-    const text = (s.c[0].slice(8).join(':') || '').trim();
+    const text = s.c[0].slice(8).join('').trim();
     const start = text.indexOf('/'); if (start < 0) return null;
     const p = text.slice(start+1).split('/'); if (p.length < 7) return null;
     const birth = dateParts(p[4], 'birth', year);

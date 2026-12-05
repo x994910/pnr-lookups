@@ -8,6 +8,108 @@ const tif="TIF+TESTER:I+ALICE MS:A:1'";
 const docs="SSR+DOCS:HK:1:NZ:::::/P/NZL/TEST0001/NZL/12JAN90/F/12JAN30/TESTER/ALICE+::1'";
 const tvl="TVL+161126:1800:171126:0900+SIN+AKL+NZ+281:Y'";
 function testCase(name,fn){test(name,fn);}
+const case3 = require('./case-3.cjs');
+const requiresCase3Fix = case3.supportsCase3(bundle) ? false : 'Introduced in engine 1.0.6';
+const aliasBooking = (text = case3.alias, ref = '1') =>
+  case3.traveller + case3.docs(case3.named) + case3.docs(text) + case3.inbound + case3.docs(text, ref);
+
+test('Case #3 joins consecutive DOCS components inside a given name', {skip:requiresCase3Fix}, () => {
+  const input = case3.traveller + case3.docs(case3.named.replace('WESTERLY', 'WES:TERLY'));
+  assert.equal(first(input).passengers[0].given, 'ALICE ELEANOR WESTERLY');
+});
+test('Case #3 preserves boundary whitespace and escaped punctuation with custom UNA', {skip:requiresCase3Fix}, () => {
+  const text = case3.named.replace('ALICE ELEANOR', 'AL!*ICE *ELEANOR');
+  const segment = 'UNA*;,! ~SSR;DOCS*HK*1*NZ*****' + text + '~';
+  assert.equal(first(segment).passengers[0].given, 'AL*ICE ELEANOR WESTERLY');
+});
+test('Case #3 retains one corroborated passenger and keeps the conflict warning', {skip:requiresCase3Fix}, () => {
+  const book = first(aliasBooking());
+  assert.equal(book.passengers.length, 1);
+  assert.equal(book.passengers[0].ref, '1');
+  assert.equal(book.passengers[0].details.docNo, 'CASE3TEST');
+  assert.equal(book.docs.length, 3);
+  assert.equal(book.passengers[0].docs.length, 1);
+  assert.match(book.warnings.join(' '), /document reference.*conflicts/);
+});
+test('Case #3 reproduces the overlapping booking and flight groups with synthetic data', {skip:requiresCase3Fix}, () => {
+  const book = first(case3.sample);
+  assert.equal(book.passengers.length, 1);
+  assert.equal(book.passengers[0].given, 'ALICE ELEANOR WESTERLY');
+  assert.equal(book.passengers[0].details.docNo, 'CASE3TEST');
+  assert.match(book.warnings.join(' '), /document reference.*conflicts/);
+});
+testCase('Case #3 keeps an FNU traveller with a different passport', () => {
+  const book = first(aliasBooking(case3.alias.replace('CASE3TEST', 'CASE3OTHER')));
+  assert.equal(book.passengers.length, 2);
+  assert.equal(book.passengers[1].details.docNo, 'CASE3OTHER');
+});
+testCase('Case #3 keeps FNU with a missing or conflicting explicit reference', () => {
+  for (const ref of ['', '2', '1+::2']) {
+    assert.equal(first(aliasBooking(case3.alias, ref)).passengers.length, 2);
+  }
+});
+testCase('Case #3 never treats infant FNU as an adult alias', () => {
+  const input = aliasBooking(case3.alias).replaceAll('/F/', '/FI/');
+  assert.equal(first(input).passengers.length, 2);
+});
+testCase('Case #3 keeps an actual TIF traveller named FNU', () => {
+  const input = `TIF+${case3.aliasSurname}:I+FNU:A:2'` + aliasBooking();
+  const book = first(input);
+  assert.deepEqual(Array.from(book.passengers, p => p.ref), ['2', '1']);
+  assert.equal(book.passengers[0].given, 'FNU');
+});
+testCase('Case #3 keeps FNU with a competing booking owner for the same passport', () => {
+  const competing = "TIF+OTHER:I+BOB:A:2'" + case3.docs(case3.passport + 'OTHER/BOB');
+  const book = first(competing + aliasBooking());
+  assert.deepEqual(Array.from(book.passengers, p => p.ref), ['2', '1', '']);
+});
+testCase('Case #3 keeps FNU when the document tuple is incomplete or contradictory', () => {
+  const normal = aliasBooking();
+  for (const input of [normal.replaceAll('/12JAN31/', '//'), normal.replace(case3.named, case3.named.replace('12JAN31', '13JAN31'))]) {
+    assert.equal(first(input).passengers.length, 2);
+  }
+});
+testCase('Case #3 requires the original FNU group to have a traveller reference', () => {
+  const input = case3.docs(case3.alias) + case3.traveller + case3.docs(case3.named) + case3.inbound + case3.docs(case3.alias, '1');
+  assert.equal(first(input).passengers.length, 2);
+});
+testCase('Case #3 retains the FNU passport if the full-name passport cannot link to its owner', () => {
+  const traveller = case3.traveller.replace('NORTHWIND', 'NORTH  WIND');
+  const alias = case3.alias.replace('NORTHWIND', 'NORTH WIND');
+  const named = case3.named.replace('NORTHWIND', 'NORTH WIND');
+  const input = traveller + case3.docs(alias) + case3.inbound + case3.docs(named, '1') + case3.docs(alias, '1');
+  const book = first(input);
+  assert.equal(book.passengers.length, 2);
+  assert.equal(book.passengers[0].details.docNo, undefined);
+  assert.equal(book.passengers[1].given, 'FNU');
+  assert.equal(book.passengers[1].details.docNo, 'CASE3TEST');
+  assert.match(book.warnings.join(' '), /document reference.*conflicts/);
+});
+testCase('Case #3 preserves warnings for competing FNU passports in either DOCS order', () => {
+  const firstDoc = case3.docs(case3.alias);
+  const secondDoc = case3.docs(case3.alias.replace('CASE3TEST', 'CASE3OTHER'));
+  for (const variants of [firstDoc + secondDoc, secondDoc + firstDoc]) {
+    const input = case3.traveller + case3.docs(case3.named) + variants + case3.inbound + case3.docs(case3.alias, '1');
+    const book = first(input);
+    assert.equal(book.passengers.length, 2);
+    assert.equal(book.passengers[0].details.docNo, 'CASE3TEST');
+    assert.equal(book.passengers[1].given, 'FNU');
+    assert.equal(book.passengers[1].details.docNo, undefined);
+    assert.match(book.passengers[1].warnings.join(' '), /Multiple passport/);
+    assert.match(book.warnings.join(' '), /document reference.*conflicts/);
+  }
+});
+testCase('Case #3 retains both competing FNU documents when one is not a passport', () => {
+  const passport = case3.docs(case3.alias);
+  const identityCard = case3.docs(case3.alias.replace('/P/', '/I/').replace('CASE3TEST', 'CASE3CARD'));
+  for (const variants of [passport + identityCard, identityCard + passport]) {
+    const input = case3.traveller + case3.docs(case3.named) + variants + case3.inbound + case3.docs(case3.alias, '1');
+    const book = first(input);
+    assert.equal(book.passengers.length, 2);
+    assert.deepEqual(Array.from(book.passengers[1].docs, record => record.docNo).sort(), ['CASE3CARD', 'CASE3TEST']);
+    assert.match(book.warnings.join(' '), /document reference.*conflicts/);
+  }
+});
 testCase('Official guide TIF attached title example',()=>assert.equal(P.readTIF(P.tokenize("TIF+JONES+JOHNMR:A'")[0])[0].given,'JOHN'));
 testCase('Official guide TVL date line example',()=>{const f=P.readTVL(P.tokenize("TVL+100512:0100:090512:2030+HKG+YVR+CX+888'")[0],2026);assert.equal(f.arrDate.display,'09/05/2012');assert.equal(f.depTime,'0100');});
 testCase('Official guide baggage total weight example',()=>{const b=P.readTBD(P.tokenize("TBD++3:84:700++HP+KL:4074902824:3:MSP'")[0]);assert.equal(b.weight,84);assert.equal(b.unit,'kg');assert.equal(b.pieces,3);});

@@ -12,6 +12,7 @@ const edge=spawn(process.env.MYPOI_EDGE || 'C:/Program Files (x86)/Microsoft/Edg
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn){for(let i=0;i<160;i++){const value=await fn();if(value)return value;await sleep(100);}throw Error('Timed out');}
 const sample="TIF+TESTER:I+ALICE MS:A:1'TIF+OTHER:I+BOB:A:2'SSR+DOCS:HK:1:NZ:::::/P/NZL/TEST0001/NZL/12JAN90/F/12JAN30/TESTER/ALICE+::1'RCI+NZ:DEMO01'TVL+161126:1800:171126:0900+SIN+AKL+NZ+281:Y'";
+const case3 = require('./case-3.cjs');
 
 let signedRelease, files={}, browserTraffic=[];
 const candidate=path.join(root,'mypoi-v3');
@@ -179,6 +180,43 @@ if (process.env.MYPOI_SCREENSHOT) {
   fs.writeFileSync(process.env.MYPOI_SCREENSHOT,Buffer.from(shot.data,'base64'));
 }
 assert.equal(browserTraffic.filter(u=>u==='/engine-latest.json').length,1);
+
+if (case3.supportsCase3(bundle)) {
+  const analyse = input => ev(`(() => {
+    const raw = document.getElementById('raw');
+    raw.value = ${JSON.stringify(input)};
+    raw.dispatchEvent(new Event('input'));
+    document.getElementById('analyse').click();
+  })()`);
+  const case3Fields = {
+    pdSurname:'NORTHWIND', pdGiven:'Alice Eleanor Westerly', pdGender:'Female', pdDob:'12/01/1990',
+    pdPassport:'CASE3TEST', pdNationality:'Malaysia', pdInterdiction:'SIN Singapore',
+    tdFlightNumber:'NZ281', tdPnrNumber:'CASE03', tdOriginPort:'SIN Singapore', tdTransit1:'', tdTransit2:'',
+    tdArrivalPort:'AKL Auckland', tdArrivalDate:'17/11/2026', tdArrHour:'09', tdArrMin:'00',
+    tdDepartureDate:'16/11/2026', tdDepHour:'23', tdDepMin:'00', bdBookingDate:'01/11/2026',
+    bdBaggageWeight:'1 bag, 22 kg total (pooled)', bdReturnDate:'20/11/2026', bdTravelAgency:''
+  };
+  for (const input of [case3.sample, '', 'UNH+1+PNRGOV:11:1:IA\'SRC\'SSR+DOCS\'', case3.sample]) {
+    await analyse(input);
+    if (input === case3.sample) {
+      await until(() => ev("document.getElementById('tdPnrNumber').value === 'CASE03'"));
+      assert.deepEqual(await ev("[...document.querySelectorAll('#passengerList input')].map(input => input.checked)"), [true]);
+      assert.deepEqual(await ev(`Object.fromEntries(${JSON.stringify(Object.keys(case3Fields))}.map(id => [id, document.getElementById(id).value]))`), case3Fields);
+      assert.match(await ev("document.getElementById('parseNotice').textContent"), /document reference.*conflicts/);
+    } else {
+      await until(() => ev("!document.getElementById('analyse').disabled"));
+      assert.equal(await ev("document.querySelectorAll('#passengerList input').length"), 0);
+      assert.equal(await ev("document.getElementById('pdPassport').value"), '');
+      const notice = await ev("document.getElementById('parseNotice').textContent");
+      if (input) assert.match(notice, /no supported passenger/i);
+      else assert.equal(notice, '');
+    }
+  }
+  console.log('Case #3 Edge file:// passed: one selected passenger, all automatic fields, retained warning and fresh state after blank, malformed and repeated input.');
+} else {
+  console.log('Case #3 Edge scenario skipped: it requires engine 1.0.6 or later.');
+}
+
 buildPointer('1.0.1',true);
 await cmd('Page.reload',{ignoreCache:true});
 await until(()=>ev("document.getElementById('engineStatus')?.textContent.includes('1.0.1 — Loaded from GitHub')"));
@@ -190,7 +228,7 @@ buildPointer(currentVersion,false);
 files[bundle]=Buffer.from('modified');
 await cmd('Page.reload',{ignoreCache:true});
 await until(()=>ev("document.getElementById('engineStatus')?.textContent.includes('file verification failed')"));
-assert.ok(requests.filter(r=>/^https?:/.test(r.url)).every(r=>r.method==='GET'&&!r.postData&&!r.url.includes('DEMO01')&&!r.url.includes('DEMO02')));
+assert.ok(requests.filter(r=>/^https?:/.test(r.url)).every(r=>r.method==='GET'&&!r.postData&&!r.url.includes('DEMO01')&&!r.url.includes('DEMO02')&&!r.url.includes('CASE03')));
 console.log('Edge file:// passed: GitHub manifest load, update after reopening, corrupt bundle rejection, worker fetch blocked, no DOM/clipboard, 29-field parity, passenger selection/manual edits all five copy payloads, timed interdiction port selection, missing-field highlighting and the TD alert clipboard workflow.');
 socket.close();
 

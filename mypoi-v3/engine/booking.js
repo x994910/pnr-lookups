@@ -24,6 +24,37 @@
     return {bookings, segmentCount:segments.length, warnings:unique(warnings)};
   }
 
+  function isCorroboratedDocsAlias(doc, book) {
+    if (doc.refs.length || !doc.ownerRef || doc.given !== 'FNU' ||
+        doc.docType !== 'P' || !['M', 'F'].includes(doc.sex)) return false;
+    const passportFields = ['issuing', 'docNo', 'nationality', 'dob', 'sex', 'expiry'];
+    if (!passportFields.every(field => doc[field])) return false;
+    // Leave competing documents for the FNU name to the existing association rules.
+    if (book.docs.some(record => sameName(record, doc) &&
+        (record.docType !== doc.docType || passportFields.some(field => record[field] !== doc[field])))) return false;
+
+    const owner = book.passengers.find(passenger => passenger.ref === doc.ownerRef);
+    if (!owner?.surname || !owner.given || owner.given === 'FNU' || owner.type === 'IN') return false;
+    const surname = upper(owner.surname).replace(/\s+/g, ' ');
+    const given = upper(owner.given).replace(/\s+/g, ' ');
+    const alias = upper(doc.surname).replace(/\s+/g, ' ');
+    if (!alias.startsWith(surname + ' ') || !(surname + ' ' + given).startsWith(alias)) return false;
+
+    // Use the association rules as well as the stricter full-name comparison.
+    const namedForOwner = record => sameName(owner, record) &&
+      upper(record.given).replace(/\s+/g, ' ') === given;
+    if (book.passengers.filter(passenger => sameName(passenger, owner)).length !== 1) return false;
+    const sameAlias = record => record.surname === doc.surname && record.given === doc.given;
+    const related = book.docs.filter(record => record.docType === 'P' && record.docNo === doc.docNo);
+    // Require both the full name and the identical FNU form tied to the same traveller.
+    // Leave any conflicting use of that passport to the existing association rules.
+    return related.every(record => passportFields.every(field => record[field] === doc[field]) &&
+        (!record.ownerRef || record.ownerRef === owner.ref) && record.refs.every(ref => ref === owner.ref) &&
+        (namedForOwner(record) || sameAlias(record))) &&
+      related.some(record => namedForOwner(record) && (record.ownerRef === owner.ref || record.refs.includes(owner.ref))) &&
+      related.some(record => sameAlias(record) && record.refs.length === 1 && record.refs[0] === owner.ref);
+  }
+
   function parseMessage(segments, year, firstBookingId = 0) {
     const bookings = [];
     let b = newBooking(firstBookingId), currentPax = null, currentFlight = null;
@@ -84,6 +115,7 @@
         }
         if(candidates.length===1) candidates[0].docs.push(d);
         else if(!candidates.length && (d.surname || d.given)) {
+          if (isCorroboratedDocsAlias(d, book)) continue;
           const p={surname:d.surname,given:d.given,ref:d.refs[0] || '',type:'',docs:[d],warnings:[],index:d.index};book.passengers.push(p);
         } else book.warnings.push('A document could not be linked to one passenger; verify it manually.');
       }

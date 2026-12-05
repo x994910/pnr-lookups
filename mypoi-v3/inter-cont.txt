@@ -137,9 +137,4 @@ YVR, NZ, Air New Zealand, yvrsup@airnz.co.nz
 YVR, AC, Air Canada, osc@aircanada.ca; shoghik.abrahamyan@aircanada.ca; Bianca.Colatruglio@aircanada.ca; pas.specialist@aircanada.ca; yulg3ac@aircanada.mconnect.aero
 
 # Port-wide ALO CC. Format: ALO, PORT, address; address
-ALO, DOH, *immigrationALO_DXB@mbie.govt.nz
-ALO, DXB, Jesse.Evenblij@mbie.govt.nz; NZALODubai@mbie.govt.nz
-ALO, HKG, Richard.Wilson@mbie.govt.nz; NZALOHongKong@mbie.govt.nz
-ALO, KUL, Bree.Rodgers@mbie.govt.nz; NZALOKualaLumpur@mbie.govt.nz
-ALO, NAN, Meegan.sorenson@mbie.govt.nz; *ImmigrationALO_NAN@mbie.govt.nz
-ALO, SIN, *ImmigrationALO_SIN@mbie.govt.nz
+ALO, NAN, meegan.sorenson@mbie.govt.nz; *ImmigrationALO_NAN@mbie.govt.nz

@@ -305,7 +305,7 @@ if (case3.supportsCase3(bundle)) {
   console.log('Case #3 Edge scenario skipped: it requires engine 1.0.6 or later.');
 }
 
-const inbound = "TIF+PREFILL:I+SAMPLE:A:1'RCI+NZ:STAY01'TVL+161126:1800:171126:0900+SIN+AKL+NZ+281:Y'RPI+1+HK'";
+const inbound = "TIF+PREFILL:I+SAMPLE:A:1'RCI+NZ:STAY01'TVL+161126:1800:171126:0900+SIN+AKL+NZ+281:A'RPI+1+HK'";
 const onward = (date, time = '1200', status = 'HK', flight = 288) =>
   "TVL+" + date + ":" + time + ":" + date + ":2100+AKL+SIN+NZ+" + flight + ":Y'RPI+1+" + status + "'";
 const shortStay = 'document.querySelector("#offshoreChecklist input[value=\\"14\\"]")';
@@ -320,8 +320,12 @@ const green = [true, false, 'rgb(94, 129, 29)'];
 await analyseStay(inbound + onward('301126'));
 assert.deepEqual(await shortStayState(), green);
 const soloChoice = "document.querySelector('#offshoreChecklist input[value=\"3\"]')";
+const regionChoice = "document.querySelector('#offshoreChecklist input[value=\"73\"]')";
+const nationalityPortChoice = "document.querySelector('#offshoreChecklist input[value=\"1\"]')";
 assert.equal(await ev(soloChoice + '.checked'), true);
 await ev(soloChoice + '.click()');
+assert.equal(await ev(regionChoice + '.checked'), true);
+await ev(regionChoice + '.click()');
 assert.equal(await ev("getComputedStyle(document.querySelector('.offshore-option[data-prefilled] input')).accentColor"), green[2]);
 assert.deepEqual(await ev(allChoices + '.filter(input => input.checked).map(input => input.value)'), ['14']);
 const greenOnly = await copyWithChecklist();
@@ -361,7 +365,7 @@ console.log('POI selection transfer Edge passed: green-only, mixed green and red
 const documentFor = (dob, sex, passport = 'DEMO0007') =>
   "SSR+DOCS:HK:1:NZ:::::/P/NZL/" + passport + "/NZL/" + dob + "/" + sex + "/12JAN35/PREFILL/SAMPLE+::1'";
 const automaticChoices = () => ev(allChoices +
-  ".filter(input => input.value !== '3' && input.checked && input.parentElement.hasAttribute('data-prefilled')).map(input => input.value)");
+  ".filter(input => !['3','73','1'].includes(input.value) && input.checked && input.parentElement.hasAttribute('data-prefilled')).map(input => input.value)");
 const rules = [
   [documentFor('17NOV06','M'), ['7','32']], // 20 on arrival.
   [documentFor('18NOV06','M'), ['32']],     // Still 19.
@@ -388,15 +392,15 @@ await analyseStay(monthEnd + onward('300926'));
 assert.deepEqual(await automaticChoices(), ['4']);
 console.log('Additional PNR rules Edge passed: matched document facts, inclusive ages 20 and 45, missing/conflicting documents, confirmed arrival, and two-calendar-month threshold including month end.');
 
-const airNzEconomy = inbound.replace('+NZ+281:Y', '+NZ:NZ+281:Y');
+const airNzEconomy = inbound.replace('+NZ+281:A', '+NZ:NZ+281:Y');
 const ticket = "TKT+0000000000001:T'";
 const cash = "FOP+CA::100.00'";
 const withTicket = (pnr, ticketAndPayment) => pnr.replace("TVL+", ticketAndPayment + "TVL+");
 await analyseStay(withTicket(airNzEconomy, ticket + "DAT+710:151126'" + cash));
 assert.deepEqual(await automaticChoices(), ['10','75']);
-assert.deepEqual((await copyWithChecklist()).checklist.selected, ['3','10','75']);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['73','3','10','75']);
 const manualEconomy = [
-  inbound, // Operator not confirmed.
+  inbound.replace("RPI+1+HK'", "TVL+++++999'RPI+1+HK'"), // Alternate flight supplied without an operator.
   airNzEconomy.replace('281:Y','281:U'),
   airNzEconomy.replace('281:Y','281:F'), // Not in Economy across all NZ route categories.
   airNzEconomy.replace('281:Y','281'),
@@ -427,7 +431,7 @@ assert.deepEqual(await automaticChoices(), []);
 console.log('Cabin and payment Edge passed: published Air NZ Economy classes and explicit cash on one ticket; unknown cabin, codeshares, mixed cabins, historical and mixed payment, and ambiguous ticket ownership remain manual.');
 
 const legWithCabin = (pnr, carrier, bookingClass) =>
-  pnr.replace('+NZ+281:Y', '+' + carrier + ':' + carrier + '+281:' + bookingClass);
+  pnr.replace('+NZ+281:A', '+' + carrier + ':' + carrier + '+281:' + bookingClass);
 for (const [carrier, bookingClass] of [['SQ','E'], ['MH','O'], ['CX','Y'], ['QF','X'], ['EK','U'],
   ['VA','W'], ['QR','W'], ['AA','B'], ['UA','U'], ['AC','U'], ['CA','P'], ['FJ','R']]) {
   await analyseStay(legWithCabin(inbound, carrier, bookingClass));
@@ -466,13 +470,15 @@ console.log('NZ itinerary rules Edge passed: carrier-specific cabin classes, arr
 
 const nextArrival = "TVL+091226:1800:101226:0900+SIN+AKL+NZ+283:Y'";
 const confirmedHeader = "UNH+1+PNRGOV:11:1:IA'TVL+161126:1800:171126:0900+SIN+AKL+NZ+0281'SRC'";
-const multipleArrivals = inbound + documentFor('28JUL94','F') + onward('301126') + nextArrival;
+const multipleArrivals = inbound + documentFor('19APR93','F') + onward('301126') + nextArrival;
 const ageChoice = "document.querySelector('#offshoreChecklist input[value=\"7\"]')";
 const currentAgeAndSolo = () => ev('[' + ageChoice + '.checked,' + soloChoice + '.checked]');
 await analyseStay(confirmedHeader + multipleArrivals + "UNT+1+1'");
 assert.deepEqual(await currentAgeAndSolo(), [true,true]);
+assert.deepEqual(await shortStayState(), green);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['7','73','1','14','3']);
+await analyseStay(confirmedHeader + multipleArrivals + onward('291126','1200','HK',289) + "UNT+1+1'");
 assert.deepEqual(await shortStayState(), neutral);
-assert.deepEqual((await copyWithChecklist()).checklist.selected, ['7','3']);
 await analyseStay(multipleArrivals);
 assert.deepEqual(await currentAgeAndSolo(), [false,false]);
 await analyseStay(confirmedHeader.replace('0281','0282') + multipleArrivals + "UNT+1+1'");
@@ -484,6 +490,30 @@ assert.deepEqual(await currentAgeAndSolo(), [true,false]);
 await analyseStay(confirmedHeader + multipleArrivals + "EQN+1'RCI+NZ:OTHER1:P:151126'UNT+1+1'");
 assert.deepEqual(await currentAgeAndSolo(), [true,false]);
 console.log('Flight-push Edge passed: Age and Solo use the uniquely matched confirmed inbound flight, with group, split, more than one seat, and missing or mismatched header checked.');
+
+const firstExit = onward('191126').replace('+NZ+288:Y','+FJ+288:Q');
+const laterBusinessExit = onward('111226').replace('+NZ+288:Y','+NZ+290:J');
+const visit = confirmedHeader + multipleArrivals.replace(onward('301126'), firstExit)
+  .replace('+NZ+281:A', '+NZ+281:Y') + laterBusinessExit + "UNT+1+1'";
+await analyseStay(visit);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['7','73','1','14','3','75','56']);
+
+const departureFlags = () => ev('[' + regionChoice + '.checked,' + nationalityPortChoice + '.checked]');
+const sameCountryDoc = documentFor('19APR93','F').replace('/NZL/DEMO0007/NZL/', '/SGP/DEMO0007/SGP/');
+await analyseStay(inbound + sameCountryDoc);
+assert.deepEqual(await departureFlags(), [true,false]);
+await analyseStay(inbound + documentFor('19APR93','F'));
+assert.deepEqual(await departureFlags(), [true,true]);
+await analyseStay(inbound.replace('SIN+AKL','SYD+AKL') + documentFor('19APR93','F'));
+assert.deepEqual(await departureFlags(), [false,true]);
+await analyseStay(inbound.replace('SIN+AKL','CDG+AKL') + documentFor('19APR93','F'));
+assert.deepEqual(await departureFlags(), [false,true]);
+await analyseStay(inbound.replace('SIN+AKL','LAX+AKL') + documentFor('19APR93','F'));
+assert.deepEqual(await departureFlags(), [false,true]);
+const overseasConnection = "TVL+151126:1000:151126:1100+KUL+SIN+MH+222:Y'RPI+1+HK'";
+await analyseStay(inbound.replace('TVL+', overseasConnection + 'TVL+') + documentFor('19APR93','F'));
+assert.deepEqual(await departureFlags(), [false,false]);
+console.log('Booking chronology Edge passed: current visit separated from a later visit, mixed cabin outside the visit ignored, competing onward travel withheld, and departure region and nationality guarded by agreed origin and boarding countries.');
 
 buildPointer('1.0.1',true);
 await cmd('Page.reload',{ignoreCache:true});

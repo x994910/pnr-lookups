@@ -413,10 +413,43 @@ button:disabled { opacity:.55; cursor:wait; }
 </div>
 </fieldset>
 <fieldset id="offshoreChecklist" hidden>
-<legend>Offshore Checklist (fictional demo)</legend>
-  <label class="offshore-option"><input type="checkbox" value="paper-star"> Paper star</label>
-  <label class="offshore-option"><input type="checkbox" value="blue-kite"> Blue kite</label>
-  <label class="offshore-option"><input type="checkbox" value="orange-kite"> Orange kite</label>
+<legend>Offshore Risk Indicators</legend>
+  <label class="offshore-option"><input type="checkbox" value="7"> Age - Higher risk (20-45)</label>
+  <label class="offshore-option"><input type="checkbox" value="45"> Baggage - Excessive</label>
+  <label class="offshore-option"><input type="checkbox" value="6"> Baggage - Zero or Low</label>
+  <label class="offshore-option"><input type="checkbox" value="32"> Gender - Male</label>
+  <label class="offshore-option"><input type="checkbox" value="48"> Go Show</label>
+  <label class="offshore-option"><input type="checkbox" value="60"> Group travel - late joiner</label>
+  <label class="offshore-option"><input type="checkbox" value="13"> Group travel (non tour group)</label>
+  <label class="offshore-option"><input type="checkbox" value="83"> Immigration history foreign government - Adverse/Suspicious</label>
+  <label class="offshore-option"><input type="checkbox" value="61"> Immigration history NZ - Adverse</label>
+  <label class="offshore-option"><input type="checkbox" value="81"> Immigration history NZ - Suspicious</label>
+  <label class="offshore-option"><input type="checkbox" value="4"> Long stay (2+ months)</label>
+  <label class="offshore-option"><input type="checkbox" value="5"> No known travel to NZ before</label>
+  <label class="offshore-option"><input type="checkbox" value="47"> No Show</label>
+  <label class="offshore-option"><input type="checkbox" value="79"> Open source search - Information adverse or suspicious</label>
+  <label class="offshore-option"><input type="checkbox" value="72"> Passport - asylum fraud doc (AT BE CA DK ES FR GB GR ID IL IT NL OM PT SE)</label>
+  <label class="offshore-option"><input type="checkbox" value="76"> Passport - asylum genuine doc (BG BH CZ FJ HU KW PK RO SA ZA TR LK)</label>
+  <label class="offshore-option"><input type="checkbox" value="28"> Passport - fraud doc, non asylum (BR CN HK IN KR MO MX MY PH TW)</label>
+  <label class="offshore-option"><input type="checkbox" value="9"> Passport - recently issued</label>
+  <label class="offshore-option"><input type="checkbox" value="73"> Port of departure - Not travelling ex EU, North America or Australia</label>
+  <label class="offshore-option"><input type="checkbox" value="1"> Port of departure different to nationality</label>
+  <label class="offshore-option"><input type="checkbox" value="8"> Risk travel agent</label>
+  <label class="offshore-option"><input type="checkbox" value="14"> Short stay (under 14 days)</label>
+  <label class="offshore-option"><input type="checkbox" value="3"> Solo travel</label>
+  <label class="offshore-option"><input type="checkbox" value="49"> Split PNR</label>
+  <label class="offshore-option"><input type="checkbox" value="12"> Tickets - booked by third party</label>
+  <label class="offshore-option"><input type="checkbox" value="10"> Tickets - cash</label>
+  <label class="offshore-option"><input type="checkbox" value="64"> Tickets - confirmed or suspected credit card fraud</label>
+  <label class="offshore-option"><input type="checkbox" value="75"> Tickets - Economy class</label>
+  <label class="offshore-option"><input type="checkbox" value="74"> Tickets - multiple bookings, cancellations or changes</label>
+  <label class="offshore-option"><input type="checkbox" value="19"> Tickets - open</label>
+  <label class="offshore-option"><input type="checkbox" value="27"> Tickets - purchase location different to passport</label>
+  <label class="offshore-option"><input type="checkbox" value="2"> Tickets - recently purchased (0-4 days)</label>
+  <label class="offshore-option"><input type="checkbox" value="77"> Tickets - recently purchased (5-14 days)</label>
+  <label class="offshore-option"><input type="checkbox" value="56"> Tickets - return/onward flights on different carrier or no apparent OWT</label>
+  <label class="offshore-option"><input type="checkbox" value="25"> Unconventional name for passport held</label>
+  <label class="offshore-option"><input type="checkbox" value="15"> Unusual route</label>
   <button id="confirmOffshore" type="button">Confirm checklist selections</button>
   <p id="offshoreStatus" role="status"></p>
 </fieldset>
@@ -643,7 +676,7 @@ function loadRelease() {
   let selectedEmailLeg;
   const offshoreRecords = new Map();
   const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')];
-  const offshorePair = ['blue-kite', 'orange-kite'];
+  const offshorePair = ['45', '6'];
   let confirmedOffshore = null;
 
   function renderOffshoreChecklist() {
@@ -674,7 +707,7 @@ function loadRelease() {
       return;
     }
     confirmedOffshore = {
-      schema: 'mypoi-checklist-demo',
+      schema: 'mypoi-offshore-checklist',
       version: 1,
       record: record.token ??= crypto.randomUUID(),
       selected: offshoreOptions.filter(input => record.selected.has(input.value)).map(input => input.value),
@@ -744,7 +777,7 @@ function loadRelease() {
   async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint(),checklist=confirmedOffshore;$('poi').disabled=true;
     try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||checklist!==confirmedOffshore||!isCurrent())throw Error('Details changed; copy again.');
       const legacy=FORM_IDS.map(id=>oneLine(getField(id))).join('\n')+'\n'+state.raw.replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n---NEXT---\n'+notes;
-      const text=checklist ? JSON.stringify({schema:'mypoi-poi-demo',version:1,legacy,checklist}) : legacy;
+      const text=checklist ? JSON.stringify({schema:'mypoi-poi',version:1,legacy,checklist}) : legacy;
       const ok=await copy(text);if(stamp!==fingerprint()||checklist!==confirmedOffshore)return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';if(ok)notice('tdAlertStatus','');notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
     }catch(e){notice('poiStatus',e.message,true);}finally{$('poi').disabled=false;}
   }

@@ -122,7 +122,12 @@ const byId = id => 'document.getElementById(' + JSON.stringify(id) + ')';
 const click = id => ev(byId(id) + '.click()');
 const passenger = index => ev("document.querySelectorAll('#passengerList input')[" + index + "].click()");
 const choice = index => "document.querySelectorAll('#offshoreChecklist input')[" + index + "]";
-const checklistState = () => ev("[...document.querySelectorAll('#offshoreChecklist input')].map(input => [input.checked,input.disabled,getComputedStyle(input.parentNode).color])");
+const allChoices = "[...document.querySelectorAll('#offshoreChecklist input')]";
+const checklistState = async () => {
+  const states = await ev(allChoices + ".map(input => [input.checked,input.disabled,getComputedStyle(input.parentNode).color])");
+  assert.deepEqual(states.slice(3), Array(33).fill(neutral));
+  return states.slice(0, 3);
+};
 const copyPOI = async () => {
   const count = await ev('window.copied.length');
   await click('poi');
@@ -134,7 +139,7 @@ const confirmChecklist = async () => {
   await click('confirmOffshore');
   assert.equal(await ev('window.copied.length'), count);
   const payload = JSON.parse(await copyPOI());
-  assert.equal(payload.schema, 'mypoi-poi-demo');
+  assert.equal(payload.schema, 'mypoi-poi');
   assert.equal(payload.version, 1);
   return payload;
 };
@@ -143,6 +148,11 @@ const manual = [true, false, 'rgb(176, 0, 32)'];
 const disabled = [false, true, 'rgb(102, 102, 102)'];
 await passenger(0);
 assert.equal(await ev("document.getElementById('bookingBox').nextElementSibling.id"), 'offshoreChecklist');
+const indicators = await ev(allChoices + ".map(input => [input.value, input.parentNode.textContent.trim()])");
+assert.equal(indicators.length, 36);
+assert.equal(new Set(indicators.map(([id]) => id)).size, 36);
+assert.equal(new Set(indicators.map(([,label]) => label)).size, 36);
+assert.deepEqual(indicators.slice(1, 3), [['45', 'Baggage - Excessive'], ['6', 'Baggage - Zero or Low']]);
 assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
 await click('confirmOffshore');
 assert.match(await ev(byId('offshoreStatus') + '.textContent'), /select at least one/i);
@@ -153,7 +163,7 @@ for (const type of ['keyDown', 'keyUp']) {
 }
 assert.deepEqual(await checklistState(), [neutral, manual, disabled]);
 const {checklist:first, legacy} = await confirmChecklist();
-assert.deepEqual(first, {schema:'mypoi-checklist-demo', version:1, record:first.record, selected:['blue-kite']});
+assert.deepEqual(first, {schema:'mypoi-offshore-checklist', version:1, record:first.record, selected:['45']});
 assert.match(first.record, /^[0-9a-f-]{36}$/);
 assert.equal(legacy, outputs[1].copied[0]);
 assert.equal(legacy.split('\n').slice(29).join('\n'), sample + '\n---NEXT---\n' + fictionalNotes);
@@ -169,7 +179,7 @@ assert.notEqual((await confirmChecklist()).checklist.record, first.record);
 await passenger(0);
 assert.deepEqual(await checklistState(), [neutral, disabled, manual]);
 assert.equal(await copyPOI(), legacy);
-assert.deepEqual((await confirmChecklist()).checklist, {...first, selected:['orange-kite']});
+assert.deepEqual((await confirmChecklist()).checklist, {...first, selected:['6']});
 await ev(byId('raw') + ".dispatchEvent(new Event('input'))");
 assert.equal(await ev(byId('offshoreChecklist') + '.hidden'), true);
 await click('analyse');

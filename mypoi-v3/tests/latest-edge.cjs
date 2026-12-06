@@ -24,6 +24,8 @@ const candidatePath=path.join(temp,'latest-mypoi-browser-demo.html');
 fs.copyFileSync(path.join(candidate,'MyPOI.html'),candidatePath);
 const assetNames=['nationalities.json','airports.json','profile-codes.txt','poi-notes.txt','inter-cont.txt','email-subject.txt','interdiction-email.txt'];
 for(const name of assetNames) files[name]=fs.readFileSync(path.join(candidate,name));
+const fictionalNotes = 'Fictional note line 1\n\nFictional note line 3\n';
+files['poi-notes.txt'] = Buffer.from(fictionalNotes);
 files['inter-cont.txt']=Buffer.from('SIN,NZ,Air New Zealand,sample@example.invalid,copy@example.invalid\nHKG,NZ,Air New Zealand,hkg@example.invalid\nALO, HKG, alo@example.invalid; regional@example.invalid\nHKG,HX,Sample Transit Airline,hx@example.invalid\nKIX,JL,Sample Origin Airline,kix@example.invalid');
 const server=http.createServer((req,res)=>{
   browserTraffic.push(req.url);
@@ -115,6 +117,64 @@ for(const version of [2,3]){
   assert.equal(await ev("document.getElementById('pdGiven').value"),'Bob');
 }
 assert.deepEqual(outputs[0],outputs[1]);
+
+const byId = id => 'document.getElementById(' + JSON.stringify(id) + ')';
+const click = id => ev(byId(id) + '.click()');
+const passenger = index => ev("document.querySelectorAll('#passengerList input')[" + index + "].click()");
+const choice = index => "document.querySelectorAll('#offshoreChecklist input')[" + index + "]";
+const checklistState = () => ev("[...document.querySelectorAll('#offshoreChecklist input')].map(input => [input.checked,input.disabled,getComputedStyle(input.parentNode).color])");
+const transferText = () => ev(byId('offshoreTransfer') + '.value');
+const confirmChecklist = async () => {
+  await click('confirmOffshore');
+  return JSON.parse(await transferText());
+};
+const neutral = [false, false, 'rgb(0, 0, 0)'];
+const manual = [true, false, 'rgb(176, 0, 32)'];
+const disabled = [false, true, 'rgb(102, 102, 102)'];
+await passenger(0);
+assert.equal(await ev("document.getElementById('bookingBox').nextElementSibling.id"), 'offshoreChecklist');
+assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
+await click('confirmOffshore');
+assert.equal(await transferText(), '');
+assert.match(await ev(byId('offshoreStatus') + '.textContent'), /select at least one/i);
+await ev(choice(1) + '.focus()');
+for (const type of ['keyDown', 'keyUp']) {
+  await cmd('Input.dispatchKeyEvent', {type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+}
+assert.deepEqual(await checklistState(), [neutral, manual, disabled]);
+const first = await confirmChecklist();
+assert.deepEqual(first, {schema:'mypoi-checklist-demo', version:1, record:first.record, selected:['blue-kite']});
+assert.match(first.record, /^[0-9a-f-]{36}$/);
+await ev(choice(1) + '.click()');
+assert.equal(await transferText(), '');
+assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
+await ev(choice(2) + '.click()');
+assert.deepEqual(await checklistState(), [neutral, disabled, manual]);
+await passenger(1);
+assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
+await ev(choice(0) + '.click()');
+assert.notEqual((await confirmChecklist()).record, first.record);
+await passenger(0);
+assert.equal(await transferText(), '');
+assert.deepEqual(await checklistState(), [neutral, disabled, manual]);
+assert.equal((await confirmChecklist()).record, first.record);
+
+const clipboardCount = await ev('window.copied.length');
+await click('poi');
+await until(async () => await ev('window.copied.length') === clipboardCount + 1);
+const copiedAfterChecklist = await ev('window.copied.at(-1)');
+assert.equal(copiedAfterChecklist, outputs[1].copied[0]);
+assert.equal(copiedAfterChecklist.split('\n').slice(29).join('\n'), sample + '\n---NEXT---\n' + fictionalNotes);
+await ev(byId('raw') + ".dispatchEvent(new Event('input'))");
+assert.equal(await ev(byId('offshoreChecklist') + '.hidden'), true);
+assert.equal(await transferText(), '');
+await click('analyse');
+await until(() => ev("document.getElementById('pdSurname').value==='TESTER'"));
+assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
+await ev(choice(0) + '.click()');
+assert.notEqual((await confirmChecklist()).record, first.record);
+console.log('Offshore checklist Edge passed: keyboard controls, exclusivity, record isolation and reset, versioned transfer, exact legacy clipboard and multiline notes.');
+
 await ev("document.querySelectorAll('#passengerList input')[0].click(); window.scrollTo(0,0);");
 await ev("document.getElementById('raw').value="+JSON.stringify(sample.replace('SIN','HKG'))+";document.getElementById('analyse').click()");
 await until(()=>ev("document.getElementById('pdInterdiction').value.startsWith('HKG')"));

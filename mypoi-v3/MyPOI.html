@@ -85,6 +85,10 @@ display: none;
 .radio-list { display:grid; gap:0.35rem; margin-top:0.5rem; }
 .radio-item { display:flex; gap:0.5rem; align-items:center; padding:0.35rem 0.5rem; border:1px solid #ddd; border-radius:4px; background:#fafafa; }
 .radio-item:hover { background:#f3f3f3; }
+.offshore-option { display:block; margin:0.25rem 0; color:#000; }
+.offshore-option:has(:checked) { color:#b00020; }
+.offshore-option:has(:disabled) { color:#666; }
+#offshoreTransfer { display:block; width:100%; box-sizing:border-box; margin-top:0.4rem; }
 
 /* Panels */
 #personalBox { display:none; }
@@ -409,6 +413,18 @@ button:disabled { opacity:.55; cursor:wait; }
   </div>
 </div>
 </fieldset>
+<fieldset id="offshoreChecklist" hidden>
+<legend>Offshore Checklist (fictional demo)</legend>
+  <label class="offshore-option"><input type="checkbox" value="paper-star"> Paper star</label>
+  <label class="offshore-option"><input type="checkbox" value="blue-kite"> Blue kite</label>
+  <label class="offshore-option"><input type="checkbox" value="orange-kite"> Orange kite</label>
+  <button id="confirmOffshore" type="button">Confirm checklist selections</button>
+  <p id="offshoreStatus" role="status"></p>
+  <div id="offshoreOutput" hidden>
+    <label for="offshoreTransfer">Checklist transfer text</label>
+    <textarea id="offshoreTransfer" rows="2" readonly></textarea>
+  </div>
+</fieldset>
 </main>
 
 <script>
@@ -630,6 +646,49 @@ function loadRelease() {
   let emailRequest=0;
   function invalidateEmail(){emailRequest++;state.email=null;$('interdictionEmailBox').style.display='none';}
   let selectedEmailLeg;
+  const offshoreRecords = new Map();
+  const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')];
+  const offshorePair = ['blue-kite', 'orange-kite'];
+
+  function renderOffshoreChecklist() {
+    const record = offshoreRecords.get(state.pax?.id);
+    $('offshoreChecklist').hidden = !record;
+    $('offshoreOutput').hidden = true;
+    $('offshoreTransfer').value = '';
+    $('offshoreStatus').textContent = '';
+    for (const input of offshoreOptions) {
+      input.checked = record?.selected.has(input.value) ?? false;
+      const partner = offshorePair.find(id => id !== input.value);
+      input.disabled = offshorePair.includes(input.value) && (record?.selected.has(partner) ?? false);
+    }
+  }
+
+  function updateOffshoreChecklist({target}) {
+    const record = offshoreRecords.get(state.pax?.id);
+    if (!record || !isCurrent() || !offshoreOptions.includes(target) || target.disabled) return;
+    if (target.checked) record.selected.add(target.value);
+    else record.selected.delete(target.value);
+    renderOffshoreChecklist();
+  }
+
+  function confirmOffshoreChecklist() {
+    const record = offshoreRecords.get(state.pax?.id);
+    if (!record || !isCurrent()) return;
+    if (!record.selected.size) {
+      $('offshoreStatus').textContent = 'Select at least one choice before confirming.';
+      return;
+    }
+    $('offshoreTransfer').value = JSON.stringify({
+      schema: 'mypoi-checklist-demo',
+      version: 1,
+      record: record.token ??= crypto.randomUUID(),
+      selected: offshoreOptions.filter(input => record.selected.has(input.value)).map(input => input.value),
+    });
+    $('offshoreOutput').hidden = false;
+    $('offshoreStatus').textContent = 'Selections confirmed. Copy the checklist transfer text.';
+    $('offshoreTransfer').select();
+  }
+
   function invalidateCopy(){
     state.poiCopied=false;$('interdiction').style.display='none';$('tdAlert').style.display='none';
     $('tdAlertBox').style.display='none';notice('tdAlertStatus','');invalidateEmail();
@@ -647,6 +706,7 @@ function loadRelease() {
     notice('tdAlertStatus',ok?'Copied TD alert text':'TD alert copy failed',!ok);
   }
   function resetAnalysis(){state.generation++;state.parsed=null;state.pax=null;state.book=null;state.forms.clear();invalidateCopy();
+    offshoreRecords.clear();renderOffshoreChecklist();
     ['passengerBox','personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display='none');$('passengerList').replaceChildren();apply({});notice('parseNotice','');notice('poiStatus','');
   }
   async function fetchText(url){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -668,6 +728,8 @@ function loadRelease() {
     const book=state.parsed.bookings.find(b=>b.passengers.some(p=>p.id===id)),pax=book?.passengers.find(p=>p.id===id);if(!pax)return;
     state.book=book;state.pax=pax;selectedEmailLeg=null;invalidateCopy();const derived=pax.derived;apply(state.forms.get(id)||derived.fields);notice('parseNotice',derived.warnings.join('\n'),true);
     ['personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display=id==='poi'?'inline-block':'block');
+    if (!offshoreRecords.has(id)) offshoreRecords.set(id, {token: null, selected: new Set()});
+    renderOffshoreChecklist();
   }
   async function analyse(){resetAnalysis();const generation=state.generation,raw=$('raw').value;if(!raw.trim())return;$('analyse').disabled=true;
     try{const release=await loadRelease();if(generation!==state.generation)return;
@@ -866,6 +928,8 @@ function loadRelease() {
   for(const id of FORM_IDS.filter(id=>id!=='tdAloInvolved')){const el=$(id);const changed=()=>{if(id==='pdInterdiction'||id==='tdFlightNumber')selectedEmailLeg=null;invalidateCopy();indicators();};el.addEventListener('input',changed);el.addEventListener('change',changed);}
   document.querySelectorAll('[name="tdAloInvolved"]').forEach(el=>el.addEventListener('change',()=>{invalidateCopy();indicators();}));
   $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);$('tdAlert').addEventListener('click',copyTDAlert);
+  $('offshoreChecklist').addEventListener('change',updateOffshoreChecklist);
+  $('confirmOffshore').addEventListener('click',confirmOffshoreChecklist);
   for(const [id,key] of [['copyToBtn','to'],['copyCcBtn','cc'],['copySubjectBtn','subject'],['copyBodyBtn','body']])$(id).addEventListener('click',()=>copyEmail(key));
   for(const [id,max] of [['tdArrHour',23],['tdArrMin',59],['tdDepHour',23],['tdDepMin',59]])options(id,Array.from({length:max+1},(_,i)=>String(i).padStart(2,'0')));
   for(const id of ['poi','interdiction','tdAlert']){const el=$(id);el.addEventListener('mouseenter',()=>el.classList.add('tip-on'));el.addEventListener('mouseleave',()=>el.classList.remove('tip-on'));el.addEventListener('mousemove',e=>{el.style.setProperty('--tip-x',e.offsetX+'px');el.style.setProperty('--tip-y',e.offsetY+'px');});}

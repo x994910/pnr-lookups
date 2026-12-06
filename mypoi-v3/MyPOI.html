@@ -555,8 +555,28 @@ function sandboxBroker(workerEntry) {
 
 function workerEntry() {
   const engine = globalThis.MyPOIEngine;
-  if (!engine || !['parse','derive','pretty','dateParts','contacts','fillTemplate']
+  if (!engine || !['parse','derive','pretty','dateParts','localInstant','contacts','fillTemplate']
       .every(name => typeof engine[name] === 'function')) throw Error('Invalid engine API');
+
+  function bookedStayDays(book, {airports,nzCodes}) {
+    // The parser does not link each flight segment to an individual member of a group.
+    if (book.passengers.length !== 1 ||
+        book.warnings.includes('An open, non-air or incomplete travel segment needs manual review.')) return null;
+    const nz = new Set(nzCodes);
+    const cancelled = new Set(['XX','HX','UN','UC','NO']);
+    const flights = book.flights.filter(flight => !cancelled.has(flight.status));
+    const entries = flights.filter(flight => !nz.has(flight.dep) && nz.has(flight.arr));
+    const exits = flights.filter(flight => nz.has(flight.dep) && !nz.has(flight.arr));
+    if (entries.length !== 1 || exits.length !== 1) return null;
+    const [arrival] = entries, [onward] = exits;
+    if (arrival.status !== 'HK' || onward.status !== 'HK' || !arrival.arrDate || !onward.depDate) return null;
+    const arrived = engine.localInstant(arrival.arrDate, arrival.arrTime, airports[arrival.arr]?.tz).ms;
+    const departed = engine.localInstant(onward.depDate, onward.depTime, airports[onward.dep]?.tz).ms;
+    if (!Number.isFinite(arrived) || !Number.isFinite(departed) || departed <= arrived) return null;
+    const calendarDay = ({y,m,d}) => Date.UTC(y,m-1,d);
+    return (calendarDay(onward.depDate) - calendarDay(arrival.arrDate)) / 86400000;
+  }
+
   addEventListener('message', ({data:{id, method, args}}) => {
     try {
       let result;
@@ -565,6 +585,7 @@ function workerEntry() {
         const parsed = engine.parse(raw);
         result = {warnings:parsed.warnings, bookings:parsed.bookings.map(book => ({
           id:book.id, locator:book.locators[0]?.locator,
+          bookedStayDays:bookedStayDays(book, context.air),
           passengers:book.passengers.map(pax => ({
             id:pax.id, surname:pax.surname, given:engine.pretty(pax.given), ref:pax.ref,
             derived:engine.derive(book, pax, {...context, parseWarnings:parsed.warnings})
@@ -770,7 +791,13 @@ function loadRelease() {
     const book=state.parsed.bookings.find(b=>b.passengers.some(p=>p.id===id)),pax=book?.passengers.find(p=>p.id===id);if(!pax)return;
     state.book=book;state.pax=pax;selectedEmailLeg=null;invalidateCopy();const derived=pax.derived;apply(state.forms.get(id)||derived.fields);notice('parseNotice',derived.warnings.join('\n'),true);
     ['personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display=id==='poi'?'inline-block':'block');
-    if (!offshoreRecords.has(id)) offshoreRecords.set(id, {token: null, selected: new Map()});
+    if (!offshoreRecords.has(id)) {
+      const selected = new Map();
+      if (Number.isInteger(book.bookedStayDays) && book.bookedStayDays >= 0 && book.bookedStayDays < 14) {
+        selected.set('14', 'prefilled');
+      }
+      offshoreRecords.set(id, {token:null, selected});
+    }
     renderOffshoreChecklist();
   }
   async function analyse(){resetAnalysis();const generation=state.generation,raw=$('raw').value;if(!raw.trim())return;$('analyse').disabled=true;

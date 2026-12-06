@@ -21,11 +21,7 @@ const currentVersion=bundle.slice('pnr-engine-'.length,-'.js'.length);
 const {createHash}=require('node:crypto');
 const http=require('node:http');
 const candidatePath=path.join(temp,'latest-mypoi-browser-demo.html');
-const candidateHtml = fs.readFileSync(path.join(candidate,'MyPOI.html'), 'utf8');
-const testHook = 'const offshoreRecords = new Map();';
-assert.ok(candidateHtml.includes(testHook));
-fs.writeFileSync(candidatePath, candidateHtml.replace(testHook, testHook + '\n' +
-  "  window.seedOffshoreFixture = id => { offshoreRecords.get(state.pax.id).selected.set(id, 'prefilled'); renderOffshoreChecklist(); };"));
+fs.copyFileSync(path.join(candidate,'MyPOI.html'),candidatePath);
 const assetNames=['nationalities.json','airports.json','profile-codes.txt','poi-notes.txt','inter-cont.txt','email-subject.txt','interdiction-email.txt'];
 for(const name of assetNames) files[name]=fs.readFileSync(path.join(candidate,name));
 const fictionalNotes = 'Fictional note line 1\n\nFictional note line 3\n';
@@ -164,16 +160,6 @@ assert.deepEqual(indicators.map(([id]) => id), '7 45 6 32 48 60 13 83 61 81 4 5 
 assert.deepEqual(indicators.slice(1, 3), [['45', 'Baggage - Excessive'], ['6', 'Baggage - Zero or Low']]);
 assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
 assert.equal(await copyPOI(), outputs[1].copied[0]);
-await ev("window.seedOffshoreFixture('7')");
-assert.deepEqual(await checklistState(), [[true, false, 'rgb(94, 129, 29)'], neutral, neutral]);
-assert.equal(await ev("getComputedStyle(document.querySelector('.offshore-option[data-prefilled] input')).accentColor"), 'rgb(94, 129, 29)');
-assert.equal(await copyPOI(), outputs[1].copied[0]);
-await ev(choice(0) + '.parentNode.click()');
-assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
-await ev(choice(0) + '.parentNode.click()');
-assert.deepEqual(await checklistState(), [manual, neutral, neutral]);
-assert.deepEqual((await copyWithChecklist()).checklist.selected, ['7']);
-await ev(choice(0) + '.click()');
 await ev(choice(1) + '.focus()');
 for (const type of ['keyDown', 'keyUp']) {
   await cmd('Input.dispatchKeyEvent', {type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
@@ -203,7 +189,7 @@ await until(() => ev("document.getElementById('pdSurname').value==='TESTER'"));
 assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
 await ev(choice(0) + '.click()');
 assert.notEqual((await copyWithChecklist()).checklist.record, first.record);
-console.log('Offshore checklist Edge passed: responsive grid, catalogue order, legend, green fixture and red retick, keyboard and label controls, baggage exclusivity, record isolation, direct POI copy, exact legacy clipboard and multiline notes.');
+console.log('Offshore checklist Edge passed: responsive grid, catalogue order, legend, keyboard controls, baggage exclusivity, record isolation, direct POI copy, exact legacy clipboard and multiline notes.');
 
 await ev("document.querySelectorAll('#passengerList input')[0].click(); window.scrollTo(0,0);");
 await ev("document.getElementById('raw').value="+JSON.stringify(sample.replace('SIN','HKG'))+";document.getElementById('analyse').click()");
@@ -318,6 +304,46 @@ if (case3.supportsCase3(bundle)) {
 } else {
   console.log('Case #3 Edge scenario skipped: it requires engine 1.0.6 or later.');
 }
+
+const inbound = "TIF+PREFILL:I+SAMPLE:A:1'RCI+NZ:STAY01'TVL+161126:1800:171126:0900+SIN+AKL+NZ+281:Y'RPI+1+HK'";
+const onward = (date, time = '1200', status = 'HK', flight = 288) =>
+  "TVL+" + date + ":" + time + ":" + date + ":2100+AKL+SIN+NZ+" + flight + ":Y'RPI+1+" + status + "'";
+const shortStay = 'document.querySelector("#offshoreChecklist input[value=\\"14\\"]")';
+const shortStayState = () => ev("(() => { const input = " + shortStay +
+  "; return [input.checked,input.disabled,getComputedStyle(input.parentNode).color]; })()");
+const analyseStay = async raw => {
+  await ev(byId('raw') + '.value=' + JSON.stringify(raw));
+  await click('analyse');
+  await until(() => ev(byId('tdPnrNumber') + ".value==='STAY01' && !" + byId('analyse') + '.disabled'));
+};
+const green = [true, false, 'rgb(94, 129, 29)'];
+await analyseStay(inbound + onward('301126'));
+assert.deepEqual(await shortStayState(), green);
+assert.equal(await ev("getComputedStyle(document.querySelector('.offshore-option[data-prefilled] input')).accentColor"), green[2]);
+assert.deepEqual(await ev(allChoices + '.filter(input => input.checked).map(input => input.value)'), ['14']);
+assert.ok((await copyPOI()).includes('\n---NEXT---\n'));
+await ev(shortStay + '.parentNode.click()');
+assert.deepEqual(await shortStayState(), neutral);
+await ev(shortStay + '.parentNode.click()');
+assert.deepEqual(await shortStayState(), manual);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['14']);
+const uncertainStays = [
+  inbound + onward('011226'), // Exactly 14 calendar days.
+  inbound,
+  inbound + onward('301126','1200','HL'),
+  inbound + onward('301126','1200','HX'),
+  inbound + onward('301126') + onward('011226','1200','HK',289),
+  inbound + onward('171126','0800'),
+  inbound + onward('301126').replace('301126:1200','301126:'),
+  "TIF+OTHER:I+SECOND:A:2'" + inbound + onward('301126'),
+];
+for (const raw of uncertainStays) {
+  await analyseStay(raw);
+  assert.deepEqual(await shortStayState(), neutral);
+}
+await analyseStay(inbound + onward('171126','1200'));
+assert.deepEqual(await shortStayState(), green);
+console.log('PNR prefill Edge passed: 13-day and same-day bookings, exclusive 14-day limit, unknown, unconfirmed, cancelled, competing and reversed itineraries, grouped booking, and green-to-red officer override.');
 
 buildPointer('1.0.1',true);
 await cmd('Page.reload',{ignoreCache:true});

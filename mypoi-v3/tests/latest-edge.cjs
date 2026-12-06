@@ -21,7 +21,11 @@ const currentVersion=bundle.slice('pnr-engine-'.length,-'.js'.length);
 const {createHash}=require('node:crypto');
 const http=require('node:http');
 const candidatePath=path.join(temp,'latest-mypoi-browser-demo.html');
-fs.copyFileSync(path.join(candidate,'MyPOI.html'),candidatePath);
+const candidateHtml = fs.readFileSync(path.join(candidate,'MyPOI.html'), 'utf8');
+const testHook = 'const offshoreRecords = new Map();';
+assert.ok(candidateHtml.includes(testHook));
+fs.writeFileSync(candidatePath, candidateHtml.replace(testHook, testHook + '\n' +
+  "  window.seedOffshoreFixture = id => { offshoreRecords.get(state.pax.id).selected.set(id, 'prefilled'); renderOffshoreChecklist(); };"));
 const assetNames=['nationalities.json','airports.json','profile-codes.txt','poi-notes.txt','inter-cont.txt','email-subject.txt','interdiction-email.txt'];
 for(const name of assetNames) files[name]=fs.readFileSync(path.join(candidate,name));
 const fictionalNotes = 'Fictional note line 1\n\nFictional note line 3\n';
@@ -134,10 +138,7 @@ const copyPOI = async () => {
   await until(async () => await ev('window.copied.length') === count + 1);
   return ev('window.copied.at(-1)');
 };
-const confirmChecklist = async () => {
-  const count = await ev('window.copied.length');
-  await click('confirmOffshore');
-  assert.equal(await ev('window.copied.length'), count);
+const copyWithChecklist = async () => {
   const payload = JSON.parse(await copyPOI());
   assert.equal(payload.schema, 'mypoi-poi');
   assert.equal(payload.version, 1);
@@ -148,21 +149,37 @@ const manual = [true, false, 'rgb(176, 0, 32)'];
 const disabled = [false, true, 'rgb(102, 102, 102)'];
 await passenger(0);
 assert.equal(await ev("document.getElementById('bookingBox').nextElementSibling.id"), 'offshoreChecklist');
+assert.equal(await ev("document.querySelector('.offshore-legend').textContent"), 'Auto-populated from PNR Push Data');
+assert.equal(await ev("document.querySelectorAll('#offshoreChecklist button').length"), 0);
+for (const [width, columns] of [[1000,3], [680,2], [390,1]]) {
+  await cmd('Emulation.setDeviceMetricsOverride', {width, height:850, deviceScaleFactor:1, mobile:false});
+  assert.equal(await ev("getComputedStyle(document.querySelector('.offshore-grid')).gridTemplateColumns.split(' ').length"), columns);
+}
+await cmd('Emulation.clearDeviceMetricsOverride');
 const indicators = await ev(allChoices + ".map(input => [input.value, input.parentNode.textContent.trim()])");
 assert.equal(indicators.length, 36);
 assert.equal(new Set(indicators.map(([id]) => id)).size, 36);
 assert.equal(new Set(indicators.map(([,label]) => label)).size, 36);
+assert.deepEqual(indicators.map(([id]) => id), '7 45 6 32 48 60 13 83 61 81 4 5 47 79 72 76 28 9 73 1 8 14 3 49 12 10 64 75 74 19 27 2 77 56 25 15'.split(' '));
 assert.deepEqual(indicators.slice(1, 3), [['45', 'Baggage - Excessive'], ['6', 'Baggage - Zero or Low']]);
 assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
-await click('confirmOffshore');
-assert.match(await ev(byId('offshoreStatus') + '.textContent'), /select at least one/i);
 assert.equal(await copyPOI(), outputs[1].copied[0]);
+await ev("window.seedOffshoreFixture('7')");
+assert.deepEqual(await checklistState(), [[true, false, 'rgb(94, 129, 29)'], neutral, neutral]);
+assert.equal(await ev("getComputedStyle(document.querySelector('.offshore-option[data-prefilled] input')).accentColor"), 'rgb(94, 129, 29)');
+assert.equal(await copyPOI(), outputs[1].copied[0]);
+await ev(choice(0) + '.parentNode.click()');
+assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
+await ev(choice(0) + '.parentNode.click()');
+assert.deepEqual(await checklistState(), [manual, neutral, neutral]);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['7']);
+await ev(choice(0) + '.click()');
 await ev(choice(1) + '.focus()');
 for (const type of ['keyDown', 'keyUp']) {
   await cmd('Input.dispatchKeyEvent', {type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
 }
 assert.deepEqual(await checklistState(), [neutral, manual, disabled]);
-const {checklist:first, legacy} = await confirmChecklist();
+const {checklist:first, legacy} = await copyWithChecklist();
 assert.deepEqual(first, {schema:'mypoi-offshore-checklist', version:1, record:first.record, selected:['45']});
 assert.match(first.record, /^[0-9a-f-]{36}$/);
 assert.equal(legacy, outputs[1].copied[0]);
@@ -171,23 +188,22 @@ await ev(choice(1) + '.click()');
 assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
 await ev(choice(2) + '.click()');
 assert.deepEqual(await checklistState(), [neutral, disabled, manual]);
-assert.equal(await copyPOI(), legacy);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['6']);
 await passenger(1);
 assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
 await ev(choice(0) + '.click()');
-assert.notEqual((await confirmChecklist()).checklist.record, first.record);
+assert.notEqual((await copyWithChecklist()).checklist.record, first.record);
 await passenger(0);
 assert.deepEqual(await checklistState(), [neutral, disabled, manual]);
-assert.equal(await copyPOI(), legacy);
-assert.deepEqual((await confirmChecklist()).checklist, {...first, selected:['6']});
+assert.deepEqual((await copyWithChecklist()).checklist, {...first, selected:['6']});
 await ev(byId('raw') + ".dispatchEvent(new Event('input'))");
 assert.equal(await ev(byId('offshoreChecklist') + '.hidden'), true);
 await click('analyse');
 await until(() => ev("document.getElementById('pdSurname').value==='TESTER'"));
 assert.deepEqual(await checklistState(), [neutral, neutral, neutral]);
 await ev(choice(0) + '.click()');
-assert.notEqual((await confirmChecklist()).checklist.record, first.record);
-console.log('Offshore checklist Edge passed: keyboard controls, exclusivity, record isolation and reset, one combined POI copy, exact legacy clipboard and multiline notes.');
+assert.notEqual((await copyWithChecklist()).checklist.record, first.record);
+console.log('Offshore checklist Edge passed: responsive grid, catalogue order, legend, green fixture and red retick, keyboard and label controls, baggage exclusivity, record isolation, direct POI copy, exact legacy clipboard and multiline notes.');
 
 await ev("document.querySelectorAll('#passengerList input')[0].click(); window.scrollTo(0,0);");
 await ev("document.getElementById('raw').value="+JSON.stringify(sample.replace('SIN','HKG'))+";document.getElementById('analyse').click()");

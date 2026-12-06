@@ -85,9 +85,23 @@ display: none;
 .radio-list { display:grid; gap:0.35rem; margin-top:0.5rem; }
 .radio-item { display:flex; gap:0.5rem; align-items:center; padding:0.35rem 0.5rem; border:1px solid #ddd; border-radius:4px; background:#fafafa; }
 .radio-item:hover { background:#f3f3f3; }
-.offshore-option { display:block; margin:0.25rem 0; color:#000; }
-.offshore-option:has(:checked) { color:#b00020; }
-.offshore-option:has(:disabled) { color:#666; }
+#offshoreChecklist { min-inline-size:0; }
+#offshoreChecklist > legend { width:100%; box-sizing:border-box; }
+.offshore-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.25rem 1rem; }
+.offshore-legend { display:inline-flex; align-items:center; gap:0.35rem; font-size:0.8rem; font-weight:400; }
+.offshore-legend::before { content:""; width:0.75rem; height:0.75rem; background:#5E811D; }
+.offshore-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0.35rem; }
+.offshore-option {
+  display:flex; align-items:flex-start; gap:0.45rem; padding:0.35rem 0.45rem;
+  min-width:0; overflow-wrap:anywhere; color:#000; background:#fff;
+  border:1px solid #bbb; border-radius:3px; cursor:pointer;
+}
+.offshore-option input { flex:none; margin:0.18em 0 0; }
+.offshore-option:has(:checked) { color:#b00020; background:#fce8e8; border-color:#d6a0a5; accent-color:#b00020; }
+.offshore-option[data-prefilled]:has(:checked) { color:#5E811D; background:#f0f4e5; border-color:#a9b989; accent-color:#5E811D; }
+.offshore-option:has(:disabled) { color:#666; background:#eee; border-color:#ccc; cursor:default; }
+@media (max-width:760px) { .offshore-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:510px) { .offshore-grid { grid-template-columns:minmax(0,1fr); } }
 
 /* Panels */
 #personalBox { display:none; }
@@ -413,7 +427,11 @@ button:disabled { opacity:.55; cursor:wait; }
 </div>
 </fieldset>
 <fieldset id="offshoreChecklist" hidden>
-<legend>Offshore Risk Indicators</legend>
+<legend><span class="offshore-heading">
+  <span>Offshore Risk Indicators</span>
+  <span class="offshore-legend">Auto-populated from PNR Push Data</span>
+</span></legend>
+<div class="offshore-grid">
   <label class="offshore-option"><input type="checkbox" value="7"> Age - Higher risk (20-45)</label>
   <label class="offshore-option"><input type="checkbox" value="45"> Baggage - Excessive</label>
   <label class="offshore-option"><input type="checkbox" value="6"> Baggage - Zero or Low</label>
@@ -450,8 +468,7 @@ button:disabled { opacity:.55; cursor:wait; }
   <label class="offshore-option"><input type="checkbox" value="56"> Tickets - return/onward flights on different carrier or no apparent OWT</label>
   <label class="offshore-option"><input type="checkbox" value="25"> Unconventional name for passport held</label>
   <label class="offshore-option"><input type="checkbox" value="15"> Unusual route</label>
-  <button id="confirmOffshore" type="button">Confirm checklist selections</button>
-  <p id="offshoreStatus" role="status"></p>
+</div>
 </fieldset>
 </main>
 
@@ -677,15 +694,16 @@ function loadRelease() {
   const offshoreRecords = new Map();
   const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')];
   const offshorePair = ['45', '6'];
-  let confirmedOffshore = null;
+  let offshoreRevision = 0;
 
   function renderOffshoreChecklist() {
     const record = offshoreRecords.get(state.pax?.id);
     $('offshoreChecklist').hidden = !record;
-    confirmedOffshore = null;
-    $('offshoreStatus').textContent = '';
+    offshoreRevision++;
     for (const input of offshoreOptions) {
-      input.checked = record?.selected.has(input.value) ?? false;
+      const selection = record?.selected.get(input.value);
+      input.checked = Boolean(selection);
+      input.parentElement.toggleAttribute('data-prefilled', selection === 'prefilled');
       const partner = offshorePair.find(id => id !== input.value);
       input.disabled = offshorePair.includes(input.value) && (record?.selected.has(partner) ?? false);
     }
@@ -694,25 +712,23 @@ function loadRelease() {
   function updateOffshoreChecklist({target}) {
     const record = offshoreRecords.get(state.pax?.id);
     if (!record || !isCurrent() || !offshoreOptions.includes(target) || target.disabled) return;
-    if (target.checked) record.selected.add(target.value);
+    if (target.checked) record.selected.set(target.value, 'manual');
     else record.selected.delete(target.value);
     renderOffshoreChecklist();
   }
 
-  function confirmOffshoreChecklist() {
+  function offshoreTransfer() {
     const record = offshoreRecords.get(state.pax?.id);
-    if (!record || !isCurrent()) return;
-    if (!record.selected.size) {
-      $('offshoreStatus').textContent = 'Select at least one choice before confirming.';
-      return;
-    }
-    confirmedOffshore = {
+    if (!record?.selected.size) return null;
+    const selected = offshoreOptions.filter(input => !input.disabled &&
+      record.selected.get(input.value) === 'manual').map(input => input.value);
+    if (!selected.length) return null;
+    return {
       schema: 'mypoi-offshore-checklist',
       version: 1,
       record: record.token ??= crypto.randomUUID(),
-      selected: offshoreOptions.filter(input => record.selected.has(input.value)).map(input => input.value),
+      selected,
     };
-    $('offshoreStatus').textContent = 'Selections confirmed. Click Person of Interest (POI) to copy them with the POI details.';
   }
 
   function invalidateCopy(){
@@ -754,7 +770,7 @@ function loadRelease() {
     const book=state.parsed.bookings.find(b=>b.passengers.some(p=>p.id===id)),pax=book?.passengers.find(p=>p.id===id);if(!pax)return;
     state.book=book;state.pax=pax;selectedEmailLeg=null;invalidateCopy();const derived=pax.derived;apply(state.forms.get(id)||derived.fields);notice('parseNotice',derived.warnings.join('\n'),true);
     ['personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display=id==='poi'?'inline-block':'block');
-    if (!offshoreRecords.has(id)) offshoreRecords.set(id, {token: null, selected: new Set()});
+    if (!offshoreRecords.has(id)) offshoreRecords.set(id, {token: null, selected: new Map()});
     renderOffshoreChecklist();
   }
   async function analyse(){resetAnalysis();const generation=state.generation,raw=$('raw').value;if(!raw.trim())return;$('analyse').disabled=true;
@@ -774,11 +790,12 @@ function loadRelease() {
   const oneLine=s=>String(s||'').replace(/[\r\n\t]+/g,' ').trim();
   const fingerprint=()=>JSON.stringify([state.generation,snapshot()]);
   function isCurrent(){return !!state.pax&&$('raw').value===state.raw;}
-  async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint(),checklist=confirmedOffshore;$('poi').disabled=true;
-    try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||checklist!==confirmedOffshore||!isCurrent())throw Error('Details changed; copy again.');
+  async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint(),revision=offshoreRevision;$('poi').disabled=true;
+    try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||revision!==offshoreRevision||!isCurrent())throw Error('Details changed; copy again.');
       const legacy=FORM_IDS.map(id=>oneLine(getField(id))).join('\n')+'\n'+state.raw.replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n---NEXT---\n'+notes;
+      const checklist=offshoreTransfer();
       const text=checklist ? JSON.stringify({schema:'mypoi-poi',version:1,legacy,checklist}) : legacy;
-      const ok=await copy(text);if(stamp!==fingerprint()||checklist!==confirmedOffshore)return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';if(ok)notice('tdAlertStatus','');notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
+      const ok=await copy(text);if(stamp!==fingerprint()||revision!==offshoreRevision)return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';if(ok)notice('tdAlertStatus','');notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
     }catch(e){notice('poiStatus',e.message,true);}finally{$('poi').disabled=false;}
   }
   function emailValues(){return {
@@ -956,7 +973,6 @@ function loadRelease() {
   document.querySelectorAll('[name="tdAloInvolved"]').forEach(el=>el.addEventListener('change',()=>{invalidateCopy();indicators();}));
   $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);$('tdAlert').addEventListener('click',copyTDAlert);
   $('offshoreChecklist').addEventListener('change',updateOffshoreChecklist);
-  $('confirmOffshore').addEventListener('click',confirmOffshoreChecklist);
   for(const [id,key] of [['copyToBtn','to'],['copyCcBtn','cc'],['copySubjectBtn','subject'],['copyBodyBtn','body']])$(id).addEventListener('click',()=>copyEmail(key));
   for(const [id,max] of [['tdArrHour',23],['tdArrMin',59],['tdDepHour',23],['tdDepMin',59]])options(id,Array.from({length:max+1},(_,i)=>String(i).padStart(2,'0')));
   for(const id of ['poi','interdiction','tdAlert']){const el=$(id);el.addEventListener('mouseenter',()=>el.classList.add('tip-on'));el.addEventListener('mouseleave',()=>el.classList.remove('tip-on'));el.addEventListener('mousemove',e=>{el.style.setProperty('--tip-x',e.offsetX+'px');el.style.setProperty('--tip-y',e.offsetY+'px');});}

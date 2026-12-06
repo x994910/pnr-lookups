@@ -771,8 +771,23 @@ function workerEntry() {
     return {openTicket,splitBooking};
   }
 
-  function cashTicket(book, segments, bookingCount) {
-    if (bookingCount !== 1 || book.passengers.length !== 1 || book.payments.length !== 1) return false;
+  function singleTicketForTraveller(book, segments, bookingCount) {
+    if (bookingCount !== 1 || book.passengers.length !== 1) return null;
+    const tickets = segments.filter(segment => segment.tag === 'TKT');
+    if (tickets.length !== 1) return null;
+    const [ticket] = tickets;
+    const [details] = ticket.c;
+    const travellerIndex = book.passengers[0].index;
+    const passengerSegments = segments.filter(segment => segment.index >= travellerIndex && segment.index < ticket.index);
+    if (passengerSegments[0]?.tag !== 'TIF' ||
+        passengerSegments.slice(1).some(segment => ['UNH','UNT','SRC','TIF','TVL','ABI','SAC'].includes(segment.tag))) return null;
+    if (ticket.c.length !== 1 || !/^\d{13}$/.test(details?.[0] ?? '') ||
+        details[1] !== 'T' || !['', '1'].includes(details[2] ?? '') || details.slice(3).some(Boolean)) return null;
+    return ticket;
+  }
+
+  function cashTicket(book, segments, ticket) {
+    if (!ticket || book.payments.length !== 1) return false;
     const [composite] = book.payments;
     const [payment] = composite;
     if (composite.length !== 1 || payment?.[0] !== 'CA' || payment[1]) return false;
@@ -781,18 +796,9 @@ function workerEntry() {
 
     // The current parser collects payment segments at booking level. Require a
     // single ticket and the standard ticket/payment group before using one.
-    const tickets = segments.filter(segment => segment.tag === 'TKT');
     const payments = segments.filter(segment => segment.tag === 'FOP');
-    if (tickets.length !== 1 || payments.length !== 1) return false;
-    const [ticket] = tickets, [paymentSegment] = payments;
-    const [details] = ticket.c;
-    const travellerIndex = book.passengers[0].index;
-    const passengerSegments = segments.filter(segment => segment.index >= travellerIndex && segment.index < ticket.index);
-    if (passengerSegments[0]?.tag !== 'TIF' ||
-        passengerSegments.slice(1).some(segment => ['UNH','UNT','SRC','TIF','TVL','SAC'].includes(segment.tag))) return false;
-    if (ticket.c.length !== 1 || !/^\d{13}$/.test(details?.[0] ?? '') ||
-        details[1] !== 'T' || !['', '1'].includes(details[2] ?? '') ||
-        details.slice(3).some(Boolean) || ticket.index >= paymentSegment.index) return false;
+    if (payments.length !== 1 || ticket.index >= payments[0].index) return false;
+    const [paymentSegment] = payments;
     return segments
       .filter(segment => segment.index > ticket.index && segment.index < paymentSegment.index)
       .every(segment => ['MON','PTK','TXD','DAT'].includes(segment.tag));
@@ -810,6 +816,7 @@ function workerEntry() {
           const {arrivalDate, oneConfirmedSeat, stayDays, atLeastTwoMonths, differentCarrier, visitLegs, departureCountry} =
             bookedItinerary(book, context.air, segments, sourceByIndex);
           const markers = explicitItineraryMarkers(book, segments, parsed.bookings.length, context.air);
+          const singleTicket = singleTicketForTraveller(book, segments, parsed.bookings.length);
           const solo = Boolean(oneConfirmedSeat && parsed.bookings.length === 1 && !markers.splitBooking &&
             !segments.some(segment => segment.tag === 'TIF' && segment.c[0]?.[1] === 'G'));
           return {
@@ -817,10 +824,12 @@ function workerEntry() {
             stayDays, atLeastTwoMonths, differentCarrier, solo,
             outsideDepartureRegions:outsideDepartureRegions.has(departureCountry),
             economy: !markers.openTicket && economyBooking(book, context.air, sourceByIndex, visitLegs),
-            cash: cashTicket(book, segments, parsed.bookings.length),
+            singleTicket: Boolean(singleTicket),
+            cash: cashTicket(book, segments, singleTicket),
             ...markers,
             passengers:book.passengers.map(pax => ({
               id:pax.id, surname:pax.surname, given:engine.pretty(pax.given), ref:pax.ref,
+              singlePassport:pax.details.docType === 'P' && Boolean(pax.details.docNo),
               derived:engine.derive(book, pax, {...context, parseWarnings:parsed.warnings}),
               documentFacts:documentFacts(pax, arrivalDate, departureCountry),
             })),
@@ -949,19 +958,26 @@ function loadRelease() {
   let selectedEmailLeg;
   const offshoreRecords = new Map();
   const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')];
-  const offshorePair = ['45', '6'];
+  const offshoreConflicts = {"always":[["45","6"],["14","4"],["3","13"],["3","60"]],"singleTicket":[["2","77"]],"singlePassport":[["72","76"],["72","28"],["76","28"]]};
   let offshoreRevision = 0;
 
   function renderOffshoreChecklist() {
     const record = offshoreRecords.get(state.pax?.id);
     $('offshoreChecklist').hidden = !record;
     offshoreRevision++;
+    const pairs = [...offshoreConflicts.always,
+      ...(record?.singleTicket ? offshoreConflicts.singleTicket : []),
+      ...(record?.singlePassport ? offshoreConflicts.singlePassport : [])];
+    const disabled = new Set();
+    for (const [first,second] of pairs) {
+      if (record?.selected.has(first)) disabled.add(second);
+      if (record?.selected.has(second)) disabled.add(first);
+    }
     for (const input of offshoreOptions) {
       const selection = record?.selected.get(input.value);
       input.checked = Boolean(selection);
       input.parentElement.toggleAttribute('data-prefilled', selection === 'prefilled');
-      const partner = offshorePair.find(id => id !== input.value);
-      input.disabled = offshorePair.includes(input.value) && (record?.selected.has(partner) ?? false);
+      input.disabled = disabled.has(input.value);
     }
   }
 
@@ -979,11 +995,18 @@ function loadRelease() {
     const selected = offshoreOptions.filter(input => !input.disabled &&
       record.selected.has(input.value)).map(input => input.value);
     if (!selected.length) return null;
+    const scopes = {};
+    for (const scope of ['singleTicket','singlePassport']) {
+      if (record[scope] && offshoreConflicts[scope].some(pair => pair.some(value => selected.includes(value)))) {
+        scopes[scope] = true;
+      }
+    }
     return {
       schema: 'mypoi-offshore-checklist',
       version: 1,
       record: record.token ??= crypto.randomUUID(),
       selected,
+      ...scopes,
     };
   }
 
@@ -1043,7 +1066,7 @@ function loadRelease() {
       if (Number.isInteger(book.stayDays) && book.stayDays >= 0 && book.stayDays < 14) {
         selected.set('14', 'prefilled');
       }
-      offshoreRecords.set(id, {token:null, selected});
+      offshoreRecords.set(id, {token:null, selected, singleTicket:book.singleTicket, singlePassport:pax.singlePassport});
     }
     renderOffshoreChecklist();
   }

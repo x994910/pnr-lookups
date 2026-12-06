@@ -515,6 +515,70 @@ await analyseStay(inbound.replace('TVL+', overseasConnection + 'TVL+') + documen
 assert.deepEqual(await departureFlags(), [false,false]);
 console.log('Booking chronology Edge passed: current visit separated from a later visit, mixed cabin outside the visit ignored, competing onward travel withheld, and departure region and nationality guarded by agreed origin and boarding countries.');
 
+const option = value => "document.querySelector('#offshoreChecklist input[value=\"" + value + "\"]')";
+const toggle = value => ev(option(value) + '.parentNode.click()');
+const optionState = value => ev("(() => { const input = " + option(value) +
+  "; return [input.checked,input.disabled,getComputedStyle(input.parentNode).color]; })()");
+await analyseStay(inbound + onward('191126'));
+assert.deepEqual(await optionState('14'), green);
+assert.deepEqual(await optionState('4'), disabled);
+await toggle('4');
+assert.deepEqual(await optionState('4'), disabled);
+await toggle('14');
+assert.deepEqual(await optionState('4'), neutral);
+await ev(option('4') + '.focus()');
+for (const type of ['keyDown', 'keyUp']) {
+  await cmd('Input.dispatchKeyEvent', {type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+}
+assert.deepEqual(await optionState('4'), manual);
+assert.deepEqual(await optionState('14'), disabled);
+await toggle('4');
+assert.deepEqual(await optionState('14'), neutral);
+await toggle('14');
+assert.deepEqual(await optionState('14'), manual);
+assert.deepEqual(await optionState('4'), disabled);
+await analyseStay(inbound + onward('170127'));
+assert.deepEqual(await optionState('4'), green);
+assert.deepEqual(await optionState('14'), disabled);
+
+await analyseStay(inbound);
+assert.deepEqual(await optionState('3'), green);
+assert.deepEqual(await optionState('13'), disabled);
+assert.deepEqual(await optionState('60'), disabled);
+await toggle('3');
+await toggle('13');
+await toggle('60');
+assert.deepEqual(await optionState('13'), manual);
+assert.deepEqual(await optionState('60'), manual);
+assert.deepEqual(await optionState('3'), disabled);
+await toggle('13');
+assert.deepEqual(await optionState('3'), disabled);
+await toggle('60');
+assert.deepEqual(await optionState('3'), neutral);
+
+await analyseStay(withTicket(inbound, ticket) + documentFor('19APR93','F'));
+await toggle('2');
+assert.deepEqual(await optionState('77'), disabled);
+await toggle('72');
+assert.deepEqual(await optionState('76'), disabled);
+assert.deepEqual(await optionState('28'), disabled);
+const scoped = (await copyWithChecklist()).checklist;
+assert.equal(scoped.singleTicket, true);
+assert.equal(scoped.singlePassport, true);
+assert.ok(scoped.selected.includes('2') && scoped.selected.includes('72'));
+assert.ok(!scoped.selected.includes('77') && !scoped.selected.includes('76'));
+
+await analyseStay(withTicket(inbound, ticket + "TKT+0000000000002:T'") +
+  documentFor('19APR93','F') + documentFor('19APR93','F','DEMO9999'));
+await toggle('2');
+assert.deepEqual(await optionState('77'), neutral);
+await toggle('72');
+assert.deepEqual(await optionState('76'), neutral);
+const unscoped = (await copyWithChecklist()).checklist;
+assert.equal(unscoped.singleTicket, undefined);
+assert.equal(unscoped.singlePassport, undefined);
+console.log('Linked indicators Edge passed: both stay directions, green and red states, keyboard and label toggles, solo versus group with compatible group ticks, and scoped passport and ticket conflicts.');
+
 buildPointer('1.0.1',true);
 await cmd('Page.reload',{ignoreCache:true});
 await until(()=>ev("document.getElementById('engineStatus')?.textContent.includes('1.0.1 — Loaded from GitHub')"));

@@ -555,7 +555,7 @@ function sandboxBroker(workerEntry) {
 
 function workerEntry() {
   const engine = globalThis.MyPOIEngine;
-  if (!engine || !['parse','tokenize','derive','pretty','dateParts','localInstant','contacts','fillTemplate']
+  if (!engine || !['parse','tokenize','readTVL','derive','pretty','dateParts','localInstant','contacts','fillTemplate']
       .every(name => typeof engine[name] === 'function')) throw Error('Invalid engine API');
 
   const calendarDay = ({y,m,d}) => Date.UTC(y,m-1,d);
@@ -580,7 +580,25 @@ function workerEntry() {
   };
   const isNzAirport = (code, air) => air.airports[code]?.country === 'NZ' || air.nzCodes.includes(code);
 
-  function bookedItinerary(book, {airports,nzCodes}) {
+  function matchesPushedFlight(flight, segments) {
+    if (!flight.depDate) return false;
+    const start = segments.findLastIndex(segment => segment.index < flight.index && segment.tag === 'UNH');
+    if (start < 0 || segments[start].c[1]?.[0] !== 'PNRGOV') return false;
+    const end = segments.findIndex((segment, index) => index > start &&
+      ['SRC','UNH','UNT','UNZ'].includes(segment.tag));
+    if (end < 0 || segments[end].tag !== 'SRC' || segments[end].index >= flight.index) return false;
+    const headers = segments.slice(start + 1, end).filter(segment => segment.tag === 'TVL');
+    if (headers.length !== 1) return false;
+    const header = engine.readTVL(headers[0], flight.depDate.y);
+    const number = value => value.replace(/^0+(?=\d)/, '');
+    return Boolean(header && header.dep === flight.dep && header.arr === flight.arr &&
+      header.carrier === flight.carrier && number(header.flight) === number(flight.flight) &&
+      header.depDate?.key === flight.depDate.key &&
+      (!header.depTime || header.depTime === flight.depTime) &&
+      (!header.arrDate || header.arrDate.key === flight.arrDate?.key));
+  }
+
+  function bookedItinerary(book, {airports,nzCodes}, segments, sourceByIndex) {
     // The parser does not link each flight segment to an individual member of a group.
     if (book.passengers.length !== 1 ||
         book.warnings.includes('An open, non-air or incomplete travel segment needs manual review.')) return {};
@@ -588,20 +606,26 @@ function workerEntry() {
     const flights = activeFlights(book);
     const entries = flights.filter(flight => !nz(flight.dep) && nz(flight.arr));
     const exits = flights.filter(flight => nz(flight.dep) && !nz(flight.arr));
-    const arrival = entries[0];
-    if (entries.length !== 1 || arrival.status !== 'HK' || !arrival.arrDate) return {};
+    const candidates = entries.filter(flight => flight.status === 'HK' && flight.arrDate &&
+      (entries.length === 1 || matchesPushedFlight(flight, segments)));
+    if (candidates.length !== 1) return {};
+    const [arrival] = candidates;
     const arrivalDate = arrival.arrDate;
+    const following = sourceByIndex.get(arrival.index + 1);
+    const rpi = following?.tag === 'TRA' ? sourceByIndex.get(arrival.index + 2) : following;
+    const oneConfirmedSeat = rpi?.tag === 'RPI' && rpi.c[1]?.[0] === 'HK' && /^0*1$/.test(rpi.c[0]?.[0] ?? '');
+    const facts = {arrivalDate, oneConfirmedSeat};
     const onward = exits[0];
-    if (exits.length !== 1 || onward.status !== 'HK' || !onward.depDate) return {arrivalDate};
+    if (entries.length !== 1 || exits.length !== 1 || onward.status !== 'HK' || !onward.depDate) return facts;
     const arrived = engine.localInstant(arrivalDate, arrival.arrTime, airports[arrival.arr]?.tz).ms;
     const departed = engine.localInstant(onward.depDate, onward.depTime, airports[onward.dep]?.tz).ms;
-    if (!Number.isFinite(arrived) || !Number.isFinite(departed) || departed <= arrived) return {arrivalDate};
+    if (!Number.isFinite(arrived) || !Number.isFinite(departed) || departed <= arrived) return facts;
     const threshold = new Date(Date.UTC(arrivalDate.y, arrivalDate.m + 1, 1));
     const lastDay = new Date(Date.UTC(threshold.getUTCFullYear(), threshold.getUTCMonth() + 1, 0)).getUTCDate();
     threshold.setUTCDate(Math.min(arrivalDate.d, lastDay));
     const onwardDay = calendarDay(onward.depDate);
     return {
-      arrivalDate,
+      ...facts,
       stayDays:(onwardDay - calendarDay(arrivalDate)) / 86400000,
       atLeastTwoMonths:onwardDay >= threshold.getTime(),
       differentCarrier: /^[A-Z0-9]{2}$/.test(arrival.operatingCarrier) &&
@@ -701,11 +725,14 @@ function workerEntry() {
         const segments = engine.tokenize(raw);
         const sourceByIndex = new Map(segments.map(segment => [segment.index, segment]));
         result = {warnings:parsed.warnings, bookings:parsed.bookings.map(book => {
-          const {arrivalDate, stayDays, atLeastTwoMonths, differentCarrier} = bookedItinerary(book, context.air);
+          const {arrivalDate, oneConfirmedSeat, stayDays, atLeastTwoMonths, differentCarrier} =
+            bookedItinerary(book, context.air, segments, sourceByIndex);
           const markers = explicitItineraryMarkers(book, segments, parsed.bookings.length, context.air);
+          const solo = Boolean(oneConfirmedSeat && parsed.bookings.length === 1 && !markers.splitBooking &&
+            !segments.some(segment => segment.tag === 'TIF' && segment.c[0]?.[1] === 'G'));
           return {
             id:book.id, locator:book.locators[0]?.locator,
-            stayDays, atLeastTwoMonths, differentCarrier,
+            stayDays, atLeastTwoMonths, differentCarrier, solo,
             economy: !markers.openTicket && economyBooking(book, context.air, sourceByIndex),
             cash: cashTicket(book, segments, parsed.bookings.length),
             ...markers,
@@ -922,6 +949,7 @@ function loadRelease() {
       const age = pax.documentFacts.ageOnArrival;
       if (Number.isInteger(age) && age >= 20 && age <= 45) selected.set('7', 'prefilled');
       if (book.atLeastTwoMonths) selected.set('4', 'prefilled');
+      if (book.solo) selected.set('3', 'prefilled');
       if (book.cash) selected.set('10', 'prefilled');
       if (book.economy) selected.set('75', 'prefilled');
       if (book.openTicket) selected.set('19', 'prefilled');

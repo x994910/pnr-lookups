@@ -558,23 +558,46 @@ function workerEntry() {
   if (!engine || !['parse','derive','pretty','dateParts','localInstant','contacts','fillTemplate']
       .every(name => typeof engine[name] === 'function')) throw Error('Invalid engine API');
 
-  function bookedStayDays(book, {airports,nzCodes}) {
+  const calendarDay = ({y,m,d}) => Date.UTC(y,m-1,d);
+
+  function bookedItinerary(book, {airports,nzCodes}) {
     // The parser does not link each flight segment to an individual member of a group.
     if (book.passengers.length !== 1 ||
-        book.warnings.includes('An open, non-air or incomplete travel segment needs manual review.')) return null;
+        book.warnings.includes('An open, non-air or incomplete travel segment needs manual review.')) return {};
     const nz = new Set(nzCodes);
     const cancelled = new Set(['XX','HX','UN','UC','NO']);
     const flights = book.flights.filter(flight => !cancelled.has(flight.status));
     const entries = flights.filter(flight => !nz.has(flight.dep) && nz.has(flight.arr));
     const exits = flights.filter(flight => nz.has(flight.dep) && !nz.has(flight.arr));
-    if (entries.length !== 1 || exits.length !== 1) return null;
-    const [arrival] = entries, [onward] = exits;
-    if (arrival.status !== 'HK' || onward.status !== 'HK' || !arrival.arrDate || !onward.depDate) return null;
-    const arrived = engine.localInstant(arrival.arrDate, arrival.arrTime, airports[arrival.arr]?.tz).ms;
+    const arrival = entries[0];
+    if (entries.length !== 1 || arrival.status !== 'HK' || !arrival.arrDate) return {};
+    const arrivalDate = arrival.arrDate;
+    const onward = exits[0];
+    if (exits.length !== 1 || onward.status !== 'HK' || !onward.depDate) return {arrivalDate};
+    const arrived = engine.localInstant(arrivalDate, arrival.arrTime, airports[arrival.arr]?.tz).ms;
     const departed = engine.localInstant(onward.depDate, onward.depTime, airports[onward.dep]?.tz).ms;
-    if (!Number.isFinite(arrived) || !Number.isFinite(departed) || departed <= arrived) return null;
-    const calendarDay = ({y,m,d}) => Date.UTC(y,m-1,d);
-    return (calendarDay(onward.depDate) - calendarDay(arrival.arrDate)) / 86400000;
+    if (!Number.isFinite(arrived) || !Number.isFinite(departed) || departed <= arrived) return {arrivalDate};
+    const threshold = new Date(Date.UTC(arrivalDate.y, arrivalDate.m + 1, 1));
+    const lastDay = new Date(Date.UTC(threshold.getUTCFullYear(), threshold.getUTCMonth() + 1, 0)).getUTCDate();
+    threshold.setUTCDate(Math.min(arrivalDate.d, lastDay));
+    const onwardDay = calendarDay(onward.depDate);
+    return {
+      arrivalDate,
+      stayDays:(onwardDay - calendarDay(arrivalDate)) / 86400000,
+      atLeastTwoMonths:onwardDay >= threshold.getTime(),
+    };
+  }
+
+  function documentFacts(pax, arrival) {
+    const document = pax.details;
+    if (document.docType !== 'P' || !document.docNo ||
+        pax.type === 'IN' || ['MI','FI'].includes(document.sex)) return {};
+    const agrees = key => document[key] && pax.docs.every(item => !item[key] || item[key] === document[key]);
+    const male = document.sex === 'M' && agrees('sex');
+    const birth = arrival && agrees('dob') && engine.dateParts(document.dob, 'birth', arrival.y);
+    if (!birth || calendarDay(birth) > calendarDay(arrival)) return {male};
+    const beforeBirthday = arrival.m < birth.m || (arrival.m === birth.m && arrival.d < birth.d);
+    return {male, ageOnArrival:arrival.y - birth.y - Number(beforeBirthday)};
   }
 
   addEventListener('message', ({data:{id, method, args}}) => {
@@ -583,14 +606,18 @@ function workerEntry() {
       if (method === 'analyse') {
         const [raw, context] = args;
         const parsed = engine.parse(raw);
-        result = {warnings:parsed.warnings, bookings:parsed.bookings.map(book => ({
-          id:book.id, locator:book.locators[0]?.locator,
-          bookedStayDays:bookedStayDays(book, context.air),
-          passengers:book.passengers.map(pax => ({
-            id:pax.id, surname:pax.surname, given:engine.pretty(pax.given), ref:pax.ref,
-            derived:engine.derive(book, pax, {...context, parseWarnings:parsed.warnings})
-          }))
-        }))};
+        result = {warnings:parsed.warnings, bookings:parsed.bookings.map(book => {
+          const {arrivalDate, stayDays, atLeastTwoMonths} = bookedItinerary(book, context.air);
+          return {
+            id:book.id, locator:book.locators[0]?.locator,
+            stayDays, atLeastTwoMonths,
+            passengers:book.passengers.map(pax => ({
+              id:pax.id, surname:pax.surname, given:engine.pretty(pax.given), ref:pax.ref,
+              derived:engine.derive(book, pax, {...context, parseWarnings:parsed.warnings}),
+              documentFacts:documentFacts(pax, arrivalDate),
+            })),
+          };
+        })};
       } else if (method === 'email') {
         const [templates, port, carrier, values] = args;
         const record = engine.contacts(templates.contacts)[port + '|' + carrier];
@@ -793,7 +820,11 @@ function loadRelease() {
     ['personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display=id==='poi'?'inline-block':'block');
     if (!offshoreRecords.has(id)) {
       const selected = new Map();
-      if (Number.isInteger(book.bookedStayDays) && book.bookedStayDays >= 0 && book.bookedStayDays < 14) {
+      if (pax.documentFacts.male) selected.set('32', 'prefilled');
+      const age = pax.documentFacts.ageOnArrival;
+      if (Number.isInteger(age) && age >= 20 && age <= 45) selected.set('7', 'prefilled');
+      if (book.atLeastTwoMonths) selected.set('4', 'prefilled');
+      if (Number.isInteger(book.stayDays) && book.stayDays >= 0 && book.stayDays < 14) {
         selected.set('14', 'prefilled');
       }
       offshoreRecords.set(id, {token:null, selected});

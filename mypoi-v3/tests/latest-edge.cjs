@@ -345,6 +345,36 @@ await analyseStay(inbound + onward('171126','1200'));
 assert.deepEqual(await shortStayState(), green);
 console.log('PNR prefill Edge passed: 13-day and same-day bookings, exclusive 14-day limit, unknown, unconfirmed, cancelled, competing and reversed itineraries, grouped booking, and green-to-red officer override.');
 
+const documentFor = (dob, sex, passport = 'DEMO0007') =>
+  "SSR+DOCS:HK:1:NZ:::::/P/NZL/" + passport + "/NZL/" + dob + "/" + sex + "/12JAN35/PREFILL/SAMPLE+::1'";
+const automaticChoices = () => ev(allChoices +
+  ".filter(input => input.checked && input.parentElement.hasAttribute('data-prefilled')).map(input => input.value)");
+const rules = [
+  [documentFor('17NOV06','M'), ['7','32']], // 20 on arrival.
+  [documentFor('18NOV06','M'), ['32']],     // Still 19.
+  [documentFor('18NOV80','F'), ['7']],      // Still 45.
+  [documentFor('17NOV80','F'), []],         // 46 on arrival.
+  [documentFor('17NOV25','MI'), []],        // Infant marker is not an adult passenger fact.
+  [documentFor('17NOV01','') + documentFor('17NOV01','F','DEMO0008'), []],
+  [documentFor('','M'), ['32']],           // Explicit code can stand on its own.
+];
+for (const [documentSegment, expected] of rules) {
+  await analyseStay(inbound + documentSegment);
+  assert.deepEqual(await automaticChoices(), expected);
+}
+await analyseStay(inbound.replace("RPI+1+HK'", '') + documentFor('17NOV06','M'));
+assert.deepEqual(await automaticChoices(), ['32']);
+await analyseStay(inbound + onward('160127') + documentFor('17NOV06','M'));
+assert.deepEqual(await automaticChoices(), ['7','32']);
+await analyseStay(inbound + onward('170127') + documentFor('17NOV06','M'));
+assert.deepEqual(await automaticChoices(), ['7','32','4']);
+const monthEnd = inbound.replace('161126:1800:171126:0900', '300726:1800:310726:0900');
+await analyseStay(monthEnd + onward('290926'));
+assert.deepEqual(await automaticChoices(), []);
+await analyseStay(monthEnd + onward('300926'));
+assert.deepEqual(await automaticChoices(), ['4']);
+console.log('Additional PNR rules Edge passed: matched document facts, inclusive ages 20 and 45, missing/conflicting documents, confirmed arrival, and two-calendar-month threshold including month end.');
+
 buildPointer('1.0.1',true);
 await cmd('Page.reload',{ignoreCache:true});
 await until(()=>ev("document.getElementById('engineStatus')?.textContent.includes('1.0.1 — Loaded from GitHub')"));

@@ -867,7 +867,7 @@ function loadRelease() {
     const record = offshoreRecords.get(state.pax?.id);
     if (!record?.selected.size) return null;
     const selected = offshoreOptions.filter(input => !input.disabled &&
-      record.selected.get(input.value) === 'manual').map(input => input.value);
+      record.selected.has(input.value)).map(input => input.value);
     if (!selected.length) return null;
     return {
       schema: 'mypoi-offshore-checklist',

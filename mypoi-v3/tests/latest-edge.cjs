@@ -321,9 +321,18 @@ await analyseStay(inbound + onward('301126'));
 assert.deepEqual(await shortStayState(), green);
 assert.equal(await ev("getComputedStyle(document.querySelector('.offshore-option[data-prefilled] input')).accentColor"), green[2]);
 assert.deepEqual(await ev(allChoices + '.filter(input => input.checked).map(input => input.value)'), ['14']);
-assert.ok((await copyPOI()).includes('\n---NEXT---\n'));
+const greenOnly = await copyWithChecklist();
+assert.deepEqual(greenOnly.checklist.selected, ['14']);
+assert.ok(greenOnly.legacy.includes('\n---NEXT---\n'));
+await ev(choice(1) + '.click()');
+const mixedTicks = await copyWithChecklist();
+assert.deepEqual(mixedTicks.checklist.selected, ['45','14']);
+assert.equal(mixedTicks.legacy, greenOnly.legacy);
 await ev(shortStay + '.parentNode.click()');
 assert.deepEqual(await shortStayState(), neutral);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['45']);
+await ev(choice(1) + '.click()');
+assert.equal(await copyPOI(), greenOnly.legacy);
 await ev(shortStay + '.parentNode.click()');
 assert.deepEqual(await shortStayState(), manual);
 assert.deepEqual((await copyWithChecklist()).checklist.selected, ['14']);
@@ -344,6 +353,7 @@ for (const raw of uncertainStays) {
 await analyseStay(inbound + onward('171126','1200'));
 assert.deepEqual(await shortStayState(), green);
 console.log('PNR prefill Edge passed: 13-day and same-day bookings, exclusive 14-day limit, unknown, unconfirmed, cancelled, competing and reversed itineraries, grouped booking, and green-to-red officer override.');
+console.log('POI selection transfer Edge passed: green-only, mixed green and red, cleared green, disabled baggage exclusion, and unchanged legacy notes.');
 
 const documentFor = (dob, sex, passport = 'DEMO0007') =>
   "SSR+DOCS:HK:1:NZ:::::/P/NZL/" + passport + "/NZL/" + dob + "/" + sex + "/12JAN35/PREFILL/SAMPLE+::1'";
@@ -381,6 +391,7 @@ const cash = "FOP+CA::100.00'";
 const withTicket = (pnr, ticketAndPayment) => pnr.replace("TVL+", ticketAndPayment + "TVL+");
 await analyseStay(withTicket(airNzEconomy, ticket + "DAT+710:151126'" + cash));
 assert.deepEqual(await automaticChoices(), ['10','75']);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['10','75']);
 const manualEconomy = [
   inbound, // Operator not confirmed.
   airNzEconomy.replace('281:Y','281:U'),

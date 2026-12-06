@@ -555,20 +555,39 @@ function sandboxBroker(workerEntry) {
 
 function workerEntry() {
   const engine = globalThis.MyPOIEngine;
-  if (!engine || !['parse','derive','pretty','dateParts','localInstant','contacts','fillTemplate']
+  if (!engine || !['parse','tokenize','derive','pretty','dateParts','localInstant','contacts','fillTemplate']
       .every(name => typeof engine[name] === 'function')) throw Error('Invalid engine API');
 
   const calendarDay = ({y,m,d}) => Date.UTC(y,m-1,d);
+  const cancelled = new Set(['XX','HX','UN','UC','NO']);
+  const activeFlights = book => book.flights.filter(flight => !cancelled.has(flight.status));
+  // Published Economy booking classes for carriers serving New Zealand.
+  // A published subset is intentional. Unmapped classes stay for manual review.
+  const economyClasses = {
+    AA:'Y B H K M L V G S N Q O',
+    AC:'Y B M U H L K Q V W S T',
+    CA:'Y B M U H Q V W S T L K P',
+    CX:'Y B H K M L V S N Q O',
+    EK:'V T L Q S K U B M R X Y',
+    FJ:'Y B H K L W V S N Q O T G R',
+    MH:'Y B H K M L V S N Q O',
+    NZ:'Y B M H Q V W T L S G K',
+    QF:'X E N O Q G K L M S V B H Y',
+    QR:'Y B H K M L V N S W O T Q',
+    SQ:'K V N Q W H M E B Y',
+    UA:'Y B E G H K L M Q S T U V W',
+    VA:'Y B W H K L R E O N V P Q T I S',
+  };
+  const isNzAirport = (code, air) => air.airports[code]?.country === 'NZ' || air.nzCodes.includes(code);
 
   function bookedItinerary(book, {airports,nzCodes}) {
     // The parser does not link each flight segment to an individual member of a group.
     if (book.passengers.length !== 1 ||
         book.warnings.includes('An open, non-air or incomplete travel segment needs manual review.')) return {};
-    const nz = new Set(nzCodes);
-    const cancelled = new Set(['XX','HX','UN','UC','NO']);
-    const flights = book.flights.filter(flight => !cancelled.has(flight.status));
-    const entries = flights.filter(flight => !nz.has(flight.dep) && nz.has(flight.arr));
-    const exits = flights.filter(flight => nz.has(flight.dep) && !nz.has(flight.arr));
+    const nz = code => isNzAirport(code, {airports,nzCodes});
+    const flights = activeFlights(book);
+    const entries = flights.filter(flight => !nz(flight.dep) && nz(flight.arr));
+    const exits = flights.filter(flight => nz(flight.dep) && !nz(flight.arr));
     const arrival = entries[0];
     if (entries.length !== 1 || arrival.status !== 'HK' || !arrival.arrDate) return {};
     const arrivalDate = arrival.arrDate;
@@ -585,6 +604,9 @@ function workerEntry() {
       arrivalDate,
       stayDays:(onwardDay - calendarDay(arrivalDate)) / 86400000,
       atLeastTwoMonths:onwardDay >= threshold.getTime(),
+      differentCarrier: /^[A-Z0-9]{2}$/.test(arrival.operatingCarrier) &&
+        /^[A-Z0-9]{2}$/.test(onward.operatingCarrier) &&
+        arrival.carrier !== onward.carrier && arrival.operatingCarrier !== onward.operatingCarrier,
     };
   }
 
@@ -600,17 +622,93 @@ function workerEntry() {
     return {male, ageOnArrival:arrival.y - birth.y - Number(beforeBirthday)};
   }
 
+  function economyBooking(book, air, sourceByIndex) {
+    if (book.passengers.length !== 1) return false;
+    const localLegs = activeFlights(book).filter(flight => isNzAirport(flight.dep, air) || isNzAirport(flight.arr, air));
+    return localLegs.length > 0 && localLegs.every(flight => {
+      const segment = sourceByIndex.get(flight.index);
+      const reportedOperator = segment?.c[3]?.[1];
+      if (flight.status !== 'HK' || flight.carrier !== flight.operatingCarrier ||
+          segment?.tag !== 'TVL' || (reportedOperator && reportedOperator !== flight.carrier)) return false;
+      // Jetstar's published fleet has only Economy on these specific Airbus types.
+      if (flight.carrier === 'JQ') {
+        const equipment = sourceByIndex.get(flight.index + 1)?.tag === 'RPI'
+          ? sourceByIndex.get(flight.index + 2) : sourceByIndex.get(flight.index + 1);
+        return equipment?.tag === 'APD' && ['320','32N','321','32Q'].includes(equipment.c[0]?.[0]);
+      }
+      return economyClasses[flight.carrier]?.split(' ').includes(segment.c[4]?.[1]) === true;
+    });
+  }
+
+  function explicitItineraryMarkers(book, segments, bookingCount, air) {
+    if (bookingCount !== 1 || book.passengers.length !== 1) return {};
+    const start = segments.findIndex(segment => segment.index === book.passengers[0].index && segment.tag === 'TIF');
+    if (start < 0) return {};
+    const boundary = segments.findIndex((segment, index) => index > start &&
+      ['UNH','UNT','UNE','UNZ','SRC','ABI','SAC'].includes(segment.tag));
+    const relevant = segments.slice(start, boundary < 0 ? undefined : boundary);
+    const openTicket = relevant.some((segment, index) => {
+      if (segment.tag !== 'TVL' || segment.c[4]?.[0] !== 'OPEN') return false;
+      const following = relevant[index + 1];
+      if (following?.tag === 'RPI' && following.c[1]?.[0] !== 'HK') return false;
+      const origin = segment.c[1]?.[0], destination = segment.c[2]?.[0];
+      return origin !== destination && Boolean(air.airports[origin] && air.airports[destination]) &&
+        (isNzAirport(origin, air) || isNzAirport(destination, air));
+    });
+    const splitBooking = relevant.some((segment, index) => {
+      if (segment.tag !== 'EQN' || !/^[1-9]\d*$/.test(segment.c[0]?.[0] ?? '')) return false;
+      const next = relevant[index + 1];
+      return next?.tag === 'RCI' && next.c.some(([system, locator, kind]) =>
+        kind === 'P' && Boolean(locator) && book.locators.some(current =>
+          current.system === system && current.locator !== locator && current.type !== 'P'));
+    });
+    return {openTicket,splitBooking};
+  }
+
+  function cashTicket(book, segments, bookingCount) {
+    if (bookingCount !== 1 || book.passengers.length !== 1 || book.payments.length !== 1) return false;
+    const [composite] = book.payments;
+    const [payment] = composite;
+    if (composite.length !== 1 || payment?.[0] !== 'CA' || payment[1]) return false;
+    const amount = payment[2];
+    if (amount && (!/^\d+(\.\d+)?$/.test(amount) || Number(amount) <= 0)) return false;
+
+    // The current parser collects payment segments at booking level. Require a
+    // single ticket and the standard ticket/payment group before using one.
+    const tickets = segments.filter(segment => segment.tag === 'TKT');
+    const payments = segments.filter(segment => segment.tag === 'FOP');
+    if (tickets.length !== 1 || payments.length !== 1) return false;
+    const [ticket] = tickets, [paymentSegment] = payments;
+    const [details] = ticket.c;
+    const travellerIndex = book.passengers[0].index;
+    const passengerSegments = segments.filter(segment => segment.index >= travellerIndex && segment.index < ticket.index);
+    if (passengerSegments[0]?.tag !== 'TIF' ||
+        passengerSegments.slice(1).some(segment => ['UNH','UNT','SRC','TIF','TVL','SAC'].includes(segment.tag))) return false;
+    if (ticket.c.length !== 1 || !/^\d{13}$/.test(details?.[0] ?? '') ||
+        details[1] !== 'T' || !['', '1'].includes(details[2] ?? '') ||
+        details.slice(3).some(Boolean) || ticket.index >= paymentSegment.index) return false;
+    return segments
+      .filter(segment => segment.index > ticket.index && segment.index < paymentSegment.index)
+      .every(segment => ['MON','PTK','TXD','DAT'].includes(segment.tag));
+  }
+
   addEventListener('message', ({data:{id, method, args}}) => {
     try {
       let result;
       if (method === 'analyse') {
         const [raw, context] = args;
         const parsed = engine.parse(raw);
+        const segments = engine.tokenize(raw);
+        const sourceByIndex = new Map(segments.map(segment => [segment.index, segment]));
         result = {warnings:parsed.warnings, bookings:parsed.bookings.map(book => {
-          const {arrivalDate, stayDays, atLeastTwoMonths} = bookedItinerary(book, context.air);
+          const {arrivalDate, stayDays, atLeastTwoMonths, differentCarrier} = bookedItinerary(book, context.air);
+          const markers = explicitItineraryMarkers(book, segments, parsed.bookings.length, context.air);
           return {
             id:book.id, locator:book.locators[0]?.locator,
-            stayDays, atLeastTwoMonths,
+            stayDays, atLeastTwoMonths, differentCarrier,
+            economy: !markers.openTicket && economyBooking(book, context.air, sourceByIndex),
+            cash: cashTicket(book, segments, parsed.bookings.length),
+            ...markers,
             passengers:book.passengers.map(pax => ({
               id:pax.id, surname:pax.surname, given:engine.pretty(pax.given), ref:pax.ref,
               derived:engine.derive(book, pax, {...context, parseWarnings:parsed.warnings}),
@@ -824,6 +922,11 @@ function loadRelease() {
       const age = pax.documentFacts.ageOnArrival;
       if (Number.isInteger(age) && age >= 20 && age <= 45) selected.set('7', 'prefilled');
       if (book.atLeastTwoMonths) selected.set('4', 'prefilled');
+      if (book.cash) selected.set('10', 'prefilled');
+      if (book.economy) selected.set('75', 'prefilled');
+      if (book.openTicket) selected.set('19', 'prefilled');
+      if (book.splitBooking) selected.set('49', 'prefilled');
+      if (book.differentCarrier) selected.set('56', 'prefilled');
       if (Number.isInteger(book.stayDays) && book.stayDays >= 0 && book.stayDays < 14) {
         selected.set('14', 'prefilled');
       }

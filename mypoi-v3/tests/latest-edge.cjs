@@ -375,6 +375,81 @@ await analyseStay(monthEnd + onward('300926'));
 assert.deepEqual(await automaticChoices(), ['4']);
 console.log('Additional PNR rules Edge passed: matched document facts, inclusive ages 20 and 45, missing/conflicting documents, confirmed arrival, and two-calendar-month threshold including month end.');
 
+const airNzEconomy = inbound.replace('+NZ+281:Y', '+NZ:NZ+281:Y');
+const ticket = "TKT+0000000000001:T'";
+const cash = "FOP+CA::100.00'";
+const withTicket = (pnr, ticketAndPayment) => pnr.replace("TVL+", ticketAndPayment + "TVL+");
+await analyseStay(withTicket(airNzEconomy, ticket + "DAT+710:151126'" + cash));
+assert.deepEqual(await automaticChoices(), ['10','75']);
+const manualEconomy = [
+  inbound, // Operator not confirmed.
+  airNzEconomy.replace('281:Y','281:U'),
+  airNzEconomy.replace('281:Y','281:F'), // Not in Economy across all NZ route categories.
+  airNzEconomy.replace('281:Y','281'),
+  airNzEconomy.replace('NZ:NZ','NZ:SQ'),
+  airNzEconomy.replace('NZ:NZ','ZZ:ZZ'),
+  airNzEconomy + onward('011226').replace('+NZ+288:Y','+NZ:NZ+288:J'),
+];
+for (const pnr of manualEconomy) {
+  await analyseStay(pnr);
+  assert.deepEqual(await automaticChoices(), []);
+}
+const manualPayment = [
+  cash,
+  ticket + "FOP+CC::100.00'",
+  ticket + "FOP+CA:2:100.00'",
+  ticket + "FOP+CA::0'",
+  ticket + "FOP+CA::50.00+CC::50.00'",
+  ticket + cash + "TKT+0000000000002:T'",
+  "TKT+0000000000001:T:2'" + cash,
+  "TKT+:700'" + cash,
+];
+for (const evidence of manualPayment) {
+  await analyseStay(withTicket(inbound, evidence));
+  assert.deepEqual(await automaticChoices(), []);
+}
+await analyseStay("TIF+OTHER:I+SECOND:A:2'" + withTicket(airNzEconomy, ticket + cash));
+assert.deepEqual(await automaticChoices(), []);
+console.log('Cabin and payment Edge passed: published Air NZ Economy classes and explicit cash on one ticket; unknown cabin, codeshares, mixed cabins, historical and mixed payment, and ambiguous ticket ownership remain manual.');
+
+const legWithCabin = (pnr, carrier, bookingClass) =>
+  pnr.replace('+NZ+281:Y', '+' + carrier + ':' + carrier + '+281:' + bookingClass);
+for (const [carrier, bookingClass] of [['SQ','E'], ['MH','O'], ['CX','Y'], ['QF','X'], ['EK','U'],
+  ['VA','W'], ['QR','W'], ['AA','B'], ['UA','U'], ['AC','U'], ['CA','P'], ['FJ','R']]) {
+  await analyseStay(legWithCabin(inbound, carrier, bookingClass));
+  assert.deepEqual(await automaticChoices(), ['75'], carrier + ' ' + bookingClass);
+}
+await analyseStay(legWithCabin(inbound.replace('SIN+AKL','HKG+CHC'), 'CX','Y'));
+assert.deepEqual(await automaticChoices(), ['75']);
+await analyseStay(legWithCabin(inbound.replace('SIN+AKL','WLG+SYD'), 'QF','Y'));
+assert.deepEqual(await automaticChoices(), ['75']);
+await analyseStay(legWithCabin(inbound.replace('SIN+AKL','AKL+CHC'), 'JQ','Y') + "APD+320'");
+assert.deepEqual(await automaticChoices(), ['75']);
+await analyseStay(legWithCabin(inbound.replace('SIN+AKL','AKL+CHC'), 'JQ','Y') + "APD+788'");
+assert.deepEqual(await automaticChoices(), []);
+await analyseStay(legWithCabin(inbound.replace('SIN+AKL','SIN+HKG'), 'SQ','E'));
+assert.deepEqual(await automaticChoices(), []);
+const overseasOnly = "TVL+151126:1200:151126:1600+HKG+SIN+ZZ+100:J'RPI+1+HK'";
+const nzTransit = legWithCabin(inbound, 'SQ','E') + onward('011226').replace('+NZ+288:Y','+QF:QF+288:Y');
+await analyseStay(nzTransit.replace("TVL+", overseasOnly + "TVL+"));
+assert.deepEqual(await automaticChoices(), ['75','56']);
+await analyseStay(nzTransit.replace('QF:QF','QF:SQ'));
+assert.deepEqual(await automaticChoices(), []);
+await analyseStay(airNzEconomy + "TVL++AKL+SYD++OPEN'");
+assert.deepEqual(await automaticChoices(), ['19']);
+await analyseStay(inbound + "TVL++LHR+ORD++OPEN'");
+assert.deepEqual(await automaticChoices(), []);
+await analyseStay(inbound + "TVL++AKL+SYD++OPEN'RPI+1+HX'");
+assert.deepEqual(await automaticChoices(), []);
+await analyseStay(inbound + "EQN+1'RCI+NZ:ORIG01:P:151126'");
+assert.deepEqual(await automaticChoices(), ['49']);
+for (const suffix of ["RCI+NZ:ORIG01:P:151126'", "EQN+1'RCI+NZ:ORIG01::151126'",
+  "EQN+1'RCI+NZ:STAY01:P:151126'", "ABI+1'SAC+++A'EQN+1'RCI+NZ:ORIG01:P:151126'"]) {
+  await analyseStay(inbound + suffix);
+  assert.deepEqual(await automaticChoices(), []);
+}
+console.log('NZ itinerary rules Edge passed: carrier-specific cabin classes, arrival/departure/domestic/transit airport scope, ignored overseas legs, explicit OPEN and split markers, and independently verified different NZ-bound/onward carriers.');
+
 buildPointer('1.0.1',true);
 await cmd('Page.reload',{ignoreCache:true});
 await until(()=>ev("document.getElementById('engineStatus')?.textContent.includes('1.0.1 — Loaded from GitHub')"));

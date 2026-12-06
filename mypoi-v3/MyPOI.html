@@ -88,7 +88,6 @@ display: none;
 .offshore-option { display:block; margin:0.25rem 0; color:#000; }
 .offshore-option:has(:checked) { color:#b00020; }
 .offshore-option:has(:disabled) { color:#666; }
-#offshoreTransfer { display:block; width:100%; box-sizing:border-box; margin-top:0.4rem; }
 
 /* Panels */
 #personalBox { display:none; }
@@ -420,10 +419,6 @@ button:disabled { opacity:.55; cursor:wait; }
   <label class="offshore-option"><input type="checkbox" value="orange-kite"> Orange kite</label>
   <button id="confirmOffshore" type="button">Confirm checklist selections</button>
   <p id="offshoreStatus" role="status"></p>
-  <div id="offshoreOutput" hidden>
-    <label for="offshoreTransfer">Checklist transfer text</label>
-    <textarea id="offshoreTransfer" rows="2" readonly></textarea>
-  </div>
 </fieldset>
 </main>
 
@@ -649,12 +644,12 @@ function loadRelease() {
   const offshoreRecords = new Map();
   const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')];
   const offshorePair = ['blue-kite', 'orange-kite'];
+  let confirmedOffshore = null;
 
   function renderOffshoreChecklist() {
     const record = offshoreRecords.get(state.pax?.id);
     $('offshoreChecklist').hidden = !record;
-    $('offshoreOutput').hidden = true;
-    $('offshoreTransfer').value = '';
+    confirmedOffshore = null;
     $('offshoreStatus').textContent = '';
     for (const input of offshoreOptions) {
       input.checked = record?.selected.has(input.value) ?? false;
@@ -678,15 +673,13 @@ function loadRelease() {
       $('offshoreStatus').textContent = 'Select at least one choice before confirming.';
       return;
     }
-    $('offshoreTransfer').value = JSON.stringify({
+    confirmedOffshore = {
       schema: 'mypoi-checklist-demo',
       version: 1,
       record: record.token ??= crypto.randomUUID(),
       selected: offshoreOptions.filter(input => record.selected.has(input.value)).map(input => input.value),
-    });
-    $('offshoreOutput').hidden = false;
-    $('offshoreStatus').textContent = 'Selections confirmed. Copy the checklist transfer text.';
-    $('offshoreTransfer').select();
+    };
+    $('offshoreStatus').textContent = 'Selections confirmed. Click Person of Interest (POI) to copy them with the POI details.';
   }
 
   function invalidateCopy(){
@@ -748,10 +741,11 @@ function loadRelease() {
   const oneLine=s=>String(s||'').replace(/[\r\n\t]+/g,' ').trim();
   const fingerprint=()=>JSON.stringify([state.generation,snapshot()]);
   function isCurrent(){return !!state.pax&&$('raw').value===state.raw;}
-  async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint();$('poi').disabled=true;
-    try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||!isCurrent())throw Error('Details changed; copy again.');
-      const text=FORM_IDS.map(id=>oneLine(getField(id))).join('\n')+'\n'+state.raw.replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n---NEXT---\n'+notes;
-      const ok=await copy(text);if(stamp!==fingerprint())return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';if(ok)notice('tdAlertStatus','');notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
+  async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint(),checklist=confirmedOffshore;$('poi').disabled=true;
+    try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||checklist!==confirmedOffshore||!isCurrent())throw Error('Details changed; copy again.');
+      const legacy=FORM_IDS.map(id=>oneLine(getField(id))).join('\n')+'\n'+state.raw.replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n---NEXT---\n'+notes;
+      const text=checklist ? JSON.stringify({schema:'mypoi-poi-demo',version:1,legacy,checklist}) : legacy;
+      const ok=await copy(text);if(stamp!==fingerprint()||checklist!==confirmedOffshore)return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';if(ok)notice('tdAlertStatus','');notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
     }catch(e){notice('poiStatus',e.message,true);}finally{$('poi').disabled=false;}
   }
   function emailValues(){return {

@@ -522,6 +522,43 @@ await analyseStay(confirmedHeader + "TIF+DEMO GROUP:G'" + multipleArrivals + "UN
 assert.deepEqual(await currentAgeAndSolo(), [true,false]);
 await analyseStay(confirmedHeader + multipleArrivals + "EQN+1'RCI+NZ:OTHER1:P:151126'UNT+1+1'");
 assert.deepEqual(await currentAgeAndSolo(), [true,false]);
+const sharedArrival = 'TVL+161126:1800:171126:0900+SIN+AKL+NZ+281:Y';
+const sharedDocs = "TIF+DEMO:I+ALICE:A:1'SSR+DOCS:HK:1:NZ:::::/P/NZL/DEMOAGE1/NZL/12JAN90/F/12JAN30/DEMO/ALICE+::1'TIF+SAMPLE:I+BOB:A:2'SSR+DOCS:HK:1:NZ:::::/P/NZL/DEMOAGE2/NZL/20FEB10/M/12JAN30/SAMPLE/BOB+::2'";
+const sharedBooking = (header, quantity) => "UNH+1+PNRGOV:11:1:IA'"+header+"'SRC'RCI+NZ:STAY01'"+sharedDocs+sharedArrival+"'RPI+"+quantity+"+HK'UNT+1+1'";
+await analyseStay(sharedBooking(sharedArrival,2));
+assert.deepEqual(await currentAgeAndSolo(), [true,false], 'Age should use the matched arrival for the first confirmed traveller');
+await passenger(1);
+assert.deepEqual(await currentAgeAndSolo(), [false,false], 'A second traveller outside the age range stays clear');
+await passenger(0);
+assert.deepEqual(await currentAgeAndSolo(), [true,false], 'Switching back restores the first traveller’s own age flag');
+for(const [header,quantity] of [[sharedArrival,1],[sharedArrival,3],[sharedArrival.replace('281','282'),2]]){
+  await analyseStay(sharedBooking(header,quantity));
+  assert.deepEqual(await currentAgeAndSolo(), [false,false]);
+}
+console.log('Case #4 Edge passed: per-traveller age on a matched shared arrival, age range and traveller switching, mismatched seat count and push flight withheld, no solo prefill.');
+
+
+const prefillForSelection=()=>ev(allChoices +
+  ".filter(input=>input.checked&&input.parentElement.hasAttribute('data-prefilled')).map(input=>input.value)");
+await analyseStay(sharedBooking(sharedArrival,2));
+assert.deepEqual(await prefillForSelection(), ['7']);
+await ev(ageChoice+'.click()');
+await ev(choice(1)+'.click()');
+assert.ok((await copyWithChecklist()).checklist.selected.includes('45'));
+await passenger(1);
+assert.deepEqual(await prefillForSelection(), ['32']);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['32']);
+assert.ok(await ev('!'+choice(1)+'.checked'));
+await passenger(0);
+assert.deepEqual(await prefillForSelection(), []);
+assert.deepEqual((await copyWithChecklist()).checklist.selected, ['45']);
+await passenger(1);
+assert.deepEqual(await prefillForSelection(), ['32']);
+await analyseStay(sharedBooking(sharedArrival,2));
+assert.deepEqual(await prefillForSelection(), ['7']);
+assert.ok(await ev('!'+choice(1)+'.checked'));
+console.log('Passenger switching Edge passed: record-specific green age and gender, matching clipboard, isolated officer edits and fresh prefills after Analyse.');
+
 console.log('Flight-push Edge passed: Age and Solo use the uniquely matched confirmed inbound flight, with group, split, more than one seat, and missing or mismatched header checked.');
 
 const firstExit = onward('191126').replace('+NZ+288:Y','+FJ+288:Q');

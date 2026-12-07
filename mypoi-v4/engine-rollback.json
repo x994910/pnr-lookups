@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "api": 1,
+  "minLoader": 1,
+  "status": "approved",
+  "commit": "ba9b577a443707433905218ffd2476fccd652374",
+  "version": "1.0.6",
+  "engine": "pnr-engine-1.0.6.js",
+  "hashes": {
+    "pnr-engine-1.0.6.js": "8MyO+7LR5w/dfiLid0xVHVn0yIerOKzlcMu/LjODcR0Ukxcpz16srNudsHvE5rwg",
+    "worker-entry.js": "bIndesoWb9t5epawhk8P8QQZU7nCmvoiU1d9PY0vxRGVyLgJwJBw5KhhtFvVKPmO",
+    "nationalities.json": "43+XGWRjFkFqSVvwh9CtRWcAfpcIDBYrQAL6KsV/1YIw4RSOIUPBP1+CL7iJ/hWi",
+    "airports.json": "lvE1eb+CnQkhPK8uL0leUfVB4AKmj+YPNQqwngQ5BRmxs/GejLTlURsUqrMQj6aV",
+    "profile-codes.txt": "5rjr0krXEDjivSXu0OVENLpVfmJntP4AQQ9XmagQ4pnatWe0djBIuCmcfBeQlxwh",
+    "poi-notes.txt": "OR5uxf8d2Bzuu9txzsYzgIp1wAsRnHyyYgT2B1nhPTaskj3Ukmwavps7u9/hzEd3",
+    "inter-cont.txt": "zOA16jfFJ+vFG34uzcfLFbGfMXmEFe6gI4SIN/1NP2t+xWtz0qRcaiGenQYkk8x1",
+    "email-subject.txt": "jGGriNojF8yHrd1mjXMfasCFPv6anxcrbaLHnuBmjhEuxBeT5UvFpY/kly098/Gv",
+    "interdiction-email.txt": "lPl1hqAHcWid7SgINAi/c/1iPgyENttJw7S9X7Rq73rkFDC2YqGBrNGmMqFgnq65"
+  }
+}

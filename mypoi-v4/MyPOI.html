@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>MyPOI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+html { font-size: clamp(0.85rem, 1.2vw, 1rem); }
+body {
+margin: 0; padding: 1rem;
+font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+line-height: 1.4; color: #111; background: #f4f4f4;
+}
+input, button, select, textarea { font: inherit; line-height: inherit; }
+
+.container { max-width: 960px; margin: 0 auto; display: grid; gap: 1rem; }
+fieldset { border: 1px solid #bbb; border-radius: 4px; padding: 1rem 1.25rem; background: #fff; }
+legend { padding: 0 0.25rem; font-weight: 700; }
+
+textarea{
+width:100%; min-height:220px; resize:vertical; box-sizing:border-box;
+background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; padding:0.6rem 0.7rem;
+font: 13px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.action-bar { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-top:0.65rem; }
+.action-bar button { border:1px solid #bbb; background:#f3f3f3; padding:0.45rem 0.8rem; border-radius:4px; cursor:pointer; }
+.action-bar button:hover { background:#ececec; }
+
+/* POI button colour and visibility rules */
+#poi { background:#FCCC28; display:none; }
+#poi:hover { background:#FCCC28; }
+
+/* INTERDICTION button, only visible after POI click (controlled by JS) */
+#interdiction { display:none; background:#d7ecff; }
+#interdiction:hover { background:#cbe6ff; }
+#tdAlert,#tdAlertBox { display:none; }
+#tdAlert { color:#a11d27; }
+#tdAlert svg { width:1.25em; height:1.25em; vertical-align:middle; }
+#tdAlertBox dl { display:grid; grid-template-columns:max-content 1fr; gap:0.35rem 0.8rem; margin:0; }
+#tdAlertBox dd { margin:0; }
+#tdAlertAuthorised { margin:0; vertical-align:middle; filter:grayscale(1); }
+
+/* Floating hover text that follows the mouse inside the button */
+.floating-tip{
+position: relative;
+overflow: visible;
+}
+.floating-tip::after{
+content: attr(data-tip);
+position: absolute;
+left: var(--tip-x, -9999px);
+top: var(--tip-y, -9999px);
+transform: translate(12px, 12px);
+background: rgba(17, 17, 17, 0.85);
+color: #fff;
+font-size: 0.8em;
+padding: 0.2rem 0.4rem;
+border-radius: 4px;
+white-space: nowrap;
+pointer-events: none;
+opacity: 0;
+transition: opacity 0.08s linear;
+z-index: 20;
+}
+.floating-tip.tip-on::after{
+opacity: 1;
+}
+
+/* Small status message near buttons */
+.status {
+font-size: 0.95em;
+color: #333;
+padding: 0.25rem 0.45rem;
+border-radius: 4px;
+background: #f7f7f7;
+border: 1px solid #ddd;
+display: none;
+}
+.status.ok { background: #eef8ef; border-color: #cfe9d1; color: #1e5f2b; }
+.status.bad { background: #fdeeee; border-color: #f2c7c7; color: #7a1e1e; }
+
+/* Passenger selector */
+#passengerBox { display:none; }
+.radio-list { display:grid; gap:0.35rem; margin-top:0.5rem; }
+.radio-item { display:flex; gap:0.5rem; align-items:center; padding:0.35rem 0.5rem; border:1px solid #ddd; border-radius:4px; background:#fafafa; }
+.radio-item:hover { background:#f3f3f3; }
+#offshoreChecklist { min-inline-size:0; }
+#offshoreChecklist > legend { width:100%; box-sizing:border-box; }
+.offshore-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.25rem 1rem; }
+.offshore-legend { display:inline-flex; align-items:center; gap:0.35rem; font-size:0.8rem; font-weight:400; }
+.offshore-legend::before { content:""; width:0.75rem; height:0.75rem; background:#5E811D; }
+.offshore-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0.35rem; }
+.offshore-option {
+  display:flex; align-items:flex-start; gap:0.45rem; padding:0.35rem 0.45rem;
+  min-width:0; overflow-wrap:anywhere; color:#000; background:#fff;
+  border:1px solid #bbb; border-radius:3px; cursor:pointer;
+}
+.offshore-option input { flex:none; margin:0.18em 0 0; }
+.offshore-option:has(:checked) { color:#b00020; background:#fce8e8; border-color:#d6a0a5; accent-color:#b00020; }
+.offshore-option[data-prefilled]:has(:checked) { color:#5E811D; background:#f0f4e5; border-color:#a9b989; accent-color:#5E811D; }
+.offshore-option:has(:disabled) { color:#666; background:#eee; border-color:#ccc; cursor:default; }
+@media (max-width:760px) { .offshore-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:510px) { .offshore-grid { grid-template-columns:minmax(0,1fr); } }
+
+/* Panels */
+#personalBox { display:none; }
+#travelBox { display:none; }
+#bookingBox { display:none; }
+
+.form-grid { display:grid; gap:0.6rem; }
+.row4 { display:grid; grid-template-columns: 1fr 1.2fr 0.8fr 0.9fr; gap:0.6rem; }
+.row4b { display:grid; grid-template-columns: 0.9fr 1.2fr 1fr 1.2fr; gap:0.6rem; }
+.field { display:flex; flex-direction:column; gap:0.25rem; }
+.label { font-weight: 600; color:#333; }
+input[type="text"], select {
+width:100%; box-sizing:border-box;
+background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; padding:0.45rem 0.55rem;
+}
+@media (max-width: 820px){
+.row4, .row4b { grid-template-columns: 1fr; }
+}
+
+/* Required label glow when the field is empty */
+.label.missing{
+color: #b00000;
+text-shadow: 0 0 6px rgba(255, 0, 0, 0.75), 0 0 12px rgba(255, 0, 0, 0.55);
+animation: redGlowPulse 1.2s ease-in-out infinite;
+}
+@keyframes redGlowPulse{
+0%, 100% { text-shadow: 0 0 6px rgba(255, 0, 0, 0.65), 0 0 12px rgba(255, 0, 0, 0.45); }
+50% { text-shadow: 0 0 10px rgba(255, 0, 0, 0.85), 0 0 18px rgba(255, 0, 0, 0.65); }
+}
+
+/* Interdiction e-mail fieldset */
+#interdictionEmailBox { display:none; }
+#interdictionChoices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:0.6rem; margin-bottom:0.6rem; }
+#interdictionChoices fieldset { min-width:0; margin:0; }
+#emailPortOptions label, #emailPassengerOptions label { display:block; }
+.port-ahead { color:#17603d; }
+.port-soon { color:#a11d27; }
+.port-past { color:#4b5058; }
+@media (max-width:540px) { #interdictionChoices { grid-template-columns:1fr; } }
+.email-header-line { margin: 0.25rem 0 0.75rem 0; color:#111; }
+.email-grid { display:grid; gap:0.6rem; }
+.email-row {
+display:grid;
+grid-template-columns: auto 1fr;
+gap: 0.6rem;
+align-items: center;
+}
+.email-row button {
+width: fit-content;
+border:1px solid #bbb;
+background:#f3f3f3;
+padding:0.35rem 0.7rem;
+border-radius:4px;
+cursor:pointer;
+}
+.email-row button:hover { background:#ececec; }
+.email-field {
+width:100%;
+box-sizing:border-box;
+border:1px solid #ccc;
+border-radius:4px;
+padding:0.45rem 0.55rem;
+background:#efefef;
+color:#555;
+}
+.email-actions { display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.4rem; }
+.email-actions button {
+border:1px solid #bbb;
+background:#f3f3f3;
+padding:0.45rem 0.8rem;
+border-radius:4px;
+cursor:pointer;
+}
+.email-actions button:hover { background:#ececec; }
+
+#loadNotice, #parseNotice { margin-top: .65rem; white-space: pre-line; }
+button:disabled { opacity:.55; cursor:wait; }
+</style>
+</head>
+
+<body>
+<main class="container">
+<fieldset>
+<legend>PNR Push Data</legend>
+  <small id="engineStatus" role="status" aria-live="polite" style="display:block;margin-bottom:.4rem"></small>
+<textarea id="raw" placeholder="Paste PNR Push Data here, then press enter."></textarea>
+
+<div class="action-bar">
+  <button id="analyse" type="button" aria-label="Analyse PNR">🔍</button>
+  <button id="poi" type="button" aria-label="Copy POI details" class="floating-tip" data-tip="Person of Interest (POI)">📋</button>
+  <button id="interdiction" type="button" aria-label="Prepare interdiction email" class="floating-tip" data-tip="Interdiction">🛫</button>
+  <button id="tdAlert" type="button" aria-label="AMS - Add Travel Document Alert" class="floating-tip" data-tip="AMS - Add Travel Document Alert">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <rect x="5" y="2.5" width="14" height="19" rx="2"/>
+      <circle cx="12" cy="10.5" r="4"/>
+      <ellipse cx="12" cy="10.5" rx="1.7" ry="4"/>
+      <path d="M8 10.5h8M9 17h6"/>
+    </svg>
+  </button>
+  <span id="tdAlertStatus" class="status" aria-live="polite"></span>
+  <span id="poiStatus" class="status" aria-live="polite"></span>
+</div>
+<div id="loadNotice" class="status" role="status"></div>
+<div id="parseNotice" class="status" role="status"></div>
+</fieldset>
+
+<fieldset id="interdictionEmailBox">
+<legend>Interdiction E-mail</legend>
+<div id="interdictionEmailHeader" class="email-header-line"></div>
+<div id="interdictionChoices">
+<fieldset id="emailPorts">
+  <legend>Interdiction port</legend>
+  <div id="emailPortOptions"></div>
+</fieldset>
+<fieldset id="emailPassengers" hidden>
+  <legend>Additional passengers on this flight</legend>
+  <div id="emailPassengerOptions"></div>
+</fieldset>
+</div>
+
+<div class="email-grid">
+  <div class="email-row">
+    <button id="copyToBtn" type="button">To:</button>
+    <input id="toField" class="email-field" type="text" disabled value="" />
+  </div>
+
+  <div class="email-row" id="ccRow" style="display:none;">
+    <button id="copyCcBtn" type="button">CC:</button>
+    <input id="ccField" class="email-field" title="Airline CC and New Zealand ALO contacts configured for this port" type="text" disabled value="" />
+  </div>
+
+  <div class="email-actions">
+    <button id="copySubjectBtn" type="button">Subject</button>
+    <button id="copyBodyBtn" type="button">E-mail Body</button>
+    <span id="emailStatus" class="status" aria-live="polite"></span>
+  </div>
+</div>
+</fieldset>
+
+<fieldset id="tdAlertBox">
+<legend>AMS - Add Travel Document Alert</legend>
+<dl>
+  <dt>Issuing State</dt><dd id="tdAlertIssuingState"></dd>
+  <dt>Serial Number</dt><dd id="tdAlertSerialNumber"></dd>
+  <dt>Code</dt><dd>Risk Profile</dd>
+  <dt>Informant</dt><dd>Risk Targetting Programme</dd>
+  <dt id="tdAlertAuthorisedLabel">Authorised</dt>
+  <dd><input id="tdAlertAuthorised" type="checkbox" aria-labelledby="tdAlertAuthorisedLabel" checked disabled /></dd>
+</dl>
+</fieldset>
+
+<fieldset id="passengerBox">
+<legend>Select Passenger</legend>
+<div id="passengerList" class="radio-list"></div>
+</fieldset>
+
+<fieldset id="personalBox">
+<legend>Personal Details</legend>
+<div class="form-grid">
+  <div class="row4">
+    <div class="field">
+      <div class="label">Surname</div>
+      <input id="pdSurname" type="text" />
+    </div>
+    <div class="field">
+      <div class="label">Given Names</div>
+      <input id="pdGiven" type="text" />
+    </div>
+    <div class="field">
+      <div class="label">Gender</div>
+      <select id="pdGender">
+        <option value=""></option>
+        <option value="Male">Male</option>
+        <option value="Female">Female</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="label">Date of Birth</div>
+      <input id="pdDob" type="text" inputmode="numeric" placeholder="dd/mm/yyyy" />
+    </div>
+  </div>
+
+  <div class="row4b">
+    <div class="field">
+      <div class="label">AMS Number</div>
+      <input id="pdAms" type="text" value="" />
+    </div>
+    <div class="field">
+      <div class="label">Nationality</div>
+      <select id="pdNationality"></select>
+    </div>
+    <div class="field">
+      <div class="label">Passport Number</div>
+      <input id="pdPassport" type="text" />
+    </div>
+    <div class="field">
+      <div class="label">Interdiction Port</div>
+      <input id="pdInterdiction" type="text" />
+    </div>
+  </div>
+</div>
+</fieldset>
+
+<fieldset id="travelBox">
+<legend>Travel Details</legend>
+<div class="form-grid">
+  <div class="row4">
+    <div class="field">
+      <div class="label">Interdiction Officer</div>
+      <input id="tdOfficer" type="text" list="officerList" autocomplete="off" />
+      <datalist id="officerList"></datalist>
+    </div>
+    <div class="field">
+      <div class="label">Flight Number</div>
+      <input id="tdFlightNumber" type="text" />
+    </div>
+    <div class="field">
+      <div class="label">POI Source</div>
+      <select id="tdPoiSource">
+        <option value=""></option>
+        <option value="Auto Screen">Auto Screen</option>
+        <option value="Manual Screen">Manual Screen</option>
+        <option value="NZ ALO">NZ ALO</option>
+        <option value="NZCS">NZCS</option>
+        <option value="Other">Other</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="label">PNR Number</div>
+      <input id="tdPnrNumber" type="text" />
+    </div>
+  </div>
+
+  <div class="row4">
+    <div class="field">
+      <div class="label">Origin Port</div>
+      <input id="tdOriginPort" type="text" />
+    </div>
+    <div class="field">
+      <div class="label">Transit Port 1</div>
+      <input id="tdTransit1" type="text" />
+    </div>
+    <div class="field">
+      <div class="label">Transit Port 2</div>
+      <input id="tdTransit2" type="text" />
+    </div>
+    <div class="field">
+      <div class="label">Arrival Port</div>
+      <input id="tdArrivalPort" type="text" />
+    </div>
+  </div>
+
+  <div class="row4">
+    <div class="field">
+      <div class="label">Profile Code 1</div>
+      <select id="tdProfile1"></select>
+    </div>
+    <div class="field">
+      <div class="label">Profile Code 2</div>
+      <select id="tdProfile2"></select>
+    </div>
+    <div class="field">
+      <div class="label">Arrival Date</div>
+      <input id="tdArrivalDate" type="text" placeholder="dd/mm/yyyy" />
+    </div>
+    <div class="field">
+      <div class="label">Arrival Time (24hr Clock)</div>
+      <div style="display:flex; gap:0.5rem;">
+        <select id="tdArrHour"></select>
+        <select id="tdArrMin"></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="row4">
+    <div class="field">
+      <div class="label">Departure Date</div>
+      <input id="tdDepartureDate" type="text" placeholder="dd/mm/yyyy" />
+    </div>
+    <div class="field">
+      <div class="label">Departure Time (24hr Clock, NZ Time)</div>
+      <div style="display:flex; gap:0.5rem;">
+        <select id="tdDepHour"></select>
+        <select id="tdDepMin"></select>
+      </div>
+    </div>
+    <div class="field">
+      <div class="label">ALO Involved</div>
+      <div style="display:flex; flex-direction:column; gap:0.25rem; padding:0.25rem 0;">
+        <label><input type="radio" name="tdAloInvolved" value="Yes"> Yes</label>
+        <label><input type="radio" name="tdAloInvolved" value="No"> No</label>
+      </div>
+    </div>
+    <div class="field">
+      <div class="label">&nbsp;</div>
+      <div style="height: 2.1rem;"></div>
+    </div>
+  </div>
+</div>
+</fieldset>
+
+<fieldset id="bookingBox">
+<legend>Booking Details</legend>
+<div class="form-grid">
+  <div class="row4">
+    <div class="field">
+      <div class="label">Date of Booking</div>
+      <input id="bdBookingDate" type="text" placeholder="dd/mm/yyyy" />
+    </div>
+    <div class="field">
+      <div class="label">Baggage Weight</div>
+      <input id="bdBaggageWeight" type="text" />
+    </div>
+    <div class="field">
+      <div class="label">Return Date</div>
+      <input id="bdReturnDate" type="text" placeholder="dd/mm/yyyy" />
+    </div>
+    <div class="field">
+      <div class="label">Travel Agency</div>
+      <input id="bdTravelAgency" type="text" />
+    </div>
+  </div>
+</div>
+</fieldset>
+<fieldset id="offshoreChecklist" hidden>
+<legend><span class="offshore-heading">
+  <span>Offshore Risk Indicators</span>
+  <span class="offshore-legend">Auto-populated from PNR Push Data</span>
+</span></legend>
+<div class="offshore-grid">
+  <label class="offshore-option"><input type="checkbox" value="7"> Age - Higher risk (20-45)</label>
+  <label class="offshore-option"><input type="checkbox" value="45"> Baggage - Excessive</label>
+  <label class="offshore-option"><input type="checkbox" value="6"> Baggage - Zero or Low</label>
+  <label class="offshore-option"><input type="checkbox" value="32"> Gender - Male</label>
+  <label class="offshore-option"><input type="checkbox" value="48"> Go Show</label>
+  <label class="offshore-option"><input type="checkbox" value="60"> Group travel - late joiner</label>
+  <label class="offshore-option"><input type="checkbox" value="13"> Group travel (non tour group)</label>
+  <label class="offshore-option"><input type="checkbox" value="83"> Immigration history foreign government - Adverse/Suspicious</label>
+  <label class="offshore-option"><input type="checkbox" value="61"> Immigration history NZ - Adverse</label>
+  <label class="offshore-option"><input type="checkbox" value="81"> Immigration history NZ - Suspicious</label>
+  <label class="offshore-option"><input type="checkbox" value="4"> Long stay (2+ months)</label>
+  <label class="offshore-option"><input type="checkbox" value="5"> No known travel to NZ before</label>
+  <label class="offshore-option"><input type="checkbox" value="47"> No Show</label>
+  <label class="offshore-option"><input type="checkbox" value="79"> Open source search - Information adverse or suspicious</label>
+  <label class="offshore-option"><input type="checkbox" value="72"> Passport - asylum fraud doc (AT BE CA DK ES FR GB GR ID IL IT NL OM PT SE)</label>
+  <label class="offshore-option"><input type="checkbox" value="76"> Passport - asylum genuine doc (BG BH CZ FJ HU KW PK RO SA ZA TR LK)</label>
+  <label class="offshore-option"><input type="checkbox" value="28"> Passport - fraud doc, non asylum (BR CN HK IN KR MO MX MY PH TW)</label>
+  <label class="offshore-option"><input type="checkbox" value="9"> Passport - recently issued</label>
+  <label class="offshore-option"><input type="checkbox" value="73"> Port of departure - Not travelling ex EU, North America or Australia</label>
+  <label class="offshore-option"><input type="checkbox" value="1"> Port of departure different to nationality</label>
+  <label class="offshore-option"><input type="checkbox" value="8"> Risk travel agent</label>
+  <label class="offshore-option"><input type="checkbox" value="14"> Short stay (under 14 days)</label>
+  <label class="offshore-option"><input type="checkbox" value="3"> Solo travel</label>
+  <label class="offshore-option"><input type="checkbox" value="49"> Split PNR</label>
+  <label class="offshore-option"><input type="checkbox" value="12"> Tickets - booked by third party</label>
+  <label class="offshore-option"><input type="checkbox" value="10"> Tickets - cash</label>
+  <label class="offshore-option"><input type="checkbox" value="64"> Tickets - confirmed or suspected credit card fraud</label>
+  <label class="offshore-option"><input type="checkbox" value="75"> Tickets - Economy class</label>
+  <label class="offshore-option"><input type="checkbox" value="74"> Tickets - multiple bookings, cancellations or changes</label>
+  <label class="offshore-option"><input type="checkbox" value="19"> Tickets - open</label>
+  <label class="offshore-option"><input type="checkbox" value="27"> Tickets - purchase location different to passport</label>
+  <label class="offshore-option"><input type="checkbox" value="2"> Tickets - recently purchased (0-4 days)</label>
+  <label class="offshore-option"><input type="checkbox" value="77"> Tickets - recently purchased (5-14 days)</label>
+  <label class="offshore-option"><input type="checkbox" value="56"> Tickets - return/onward flights on different carrier or no apparent OWT</label>
+  <label class="offshore-option"><input type="checkbox" value="25"> Unconventional name for passport held</label>
+  <label class="offshore-option"><input type="checkbox" value="15"> Unusual route</label>
+</div>
+</fieldset>
+</main>
+
+<script>
+(() => {
+  'use strict';
+// BEGIN RELEASE LOADER
+const RELEASE_ROOT = 'https://raw.githubusercontent.com/x994910/pnr-lookups/';
+const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v4-latest/mypoi-v4/engine-latest.json';
+const LOADER_VERSION = 1;
+const ENGINE_API = 1;
+const ASSETS = ['worker-entry.js','nationalities.json','airports.json','profile-codes.txt','poi-notes.txt',
+  'inter-cont.txt','email-subject.txt','interdiction-email.txt'];
+const utf8 = new TextDecoder('utf-8', {fatal:true});
+const toBase64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+
+function validateManifest(m) {
+  if (!globalThis.crypto?.subtle) throw Error('Browser cryptography unavailable.');
+  if (m.status !== 'approved' || m.schema !== 1 ||
+      !/^\d+\.\d+\.\d+$/.test(m.version) || !/^[a-f0-9]{40}$/.test(m.commit) ||
+      m.engine !== 'pnr-engine-' + m.version + '.js') throw Error('Invalid GitHub release metadata.');
+  if (m.api !== ENGINE_API || !Number.isSafeInteger(m.minLoader) ||
+      m.minLoader < 1 || m.minLoader > LOADER_VERSION) throw Error('Engine incompatible.');
+  for (const name of [m.engine, ...ASSETS]) {
+    if (typeof m.hashes?.[name] !== 'string' || !/^[A-Za-z0-9+/]{64}$/.test(m.hashes[name])) {
+      throw Error('Missing or invalid asset hash: ' + name);
+    }
+  }
+  return m;
+}
+
+async function downloadBytes(url, maxBytes) {
+  const response = await fetch(url, {cache:'no-store', credentials:'omit', redirect:'error',
+    referrerPolicy:'no-referrer', signal:AbortSignal.timeout(12000)});
+  if (!response.ok) throw Error('Release download failed (HTTP ' + response.status + ').');
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > maxBytes) throw Error('Release download exceeds the size limit.');
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  return bytes;
+}
+
+async function readVerifiedAsset(release, name) {
+  const bytes = await downloadBytes(RELEASE_ROOT + release.commit + '/mypoi-v4/' + name, 8 * 1024 * 1024);
+  if (toBase64(await crypto.subtle.digest('SHA-384', bytes)) !== release.hashes[name]) {
+    throw Error('Release file verification failed: ' + name);
+  }
+  return utf8.decode(bytes);
+}
+
+// This broker runs in an opaque-origin iframe. Only its blob worker executes the engine.
+function sandboxBroker() {
+  addEventListener('message', function init(event) {
+    if (event.source !== parent || event.data?.type !== 'myPoiInit' || !event.ports[0]) return;
+    removeEventListener('message', init);
+    const channel = event.ports[0];
+    const url = URL.createObjectURL(new Blob([event.data.source],
+      {type:'text/javascript'}));
+    try {
+      const worker = new Worker(url);
+      worker.onmessage = e => channel.postMessage(e.data);
+      worker.onerror = () => channel.postMessage({fatal:true});
+      channel.onmessage = e => worker.postMessage(e.data);
+    } catch {
+      channel.postMessage({fatal:true});
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  });
+}
+
+function openEngine(source) {
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.srcdoc = '<meta http-equiv="Content-Security-Policy" content="' +
+    "default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; " +
+    "form-action 'none'; base-uri 'none'" + '"><script>(' +
+    sandboxBroker.toString() + ')();</scr' + 'ipt>';
+  const {port1, port2} = new MessageChannel();
+  const pending = new Map();
+  let nextId = 0, closed = false;
+  const close = () => {
+    closed = true;
+    frame.remove();
+    port1.close();
+    for (const reply of pending.values()) reply({failed:true});
+    pending.clear();
+  };
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => fail(), 10000);
+    function fail() {
+      clearTimeout(timeout);
+      close();
+      reject(Error('Engine isolation failed or was blocked by this browser.'));
+    }
+    port1.onmessage = ({data}) => {
+      if (data?.fatal) { fail(); return; }
+      if (data?.ready) {
+        clearTimeout(timeout);
+        resolve({close, call(method, ...args) {
+          if (closed) return Promise.reject(Error('Engine stopped. Reopen MyPOI to retry.'));
+          return new Promise((done, error) => {
+            const id = ++nextId;
+            const timer = setTimeout(() => close(), 10000);
+            pending.set(id, reply => {
+              clearTimeout(timer);
+              if (reply.failed) error(Error('Isolated engine could not complete the operation.'));
+              else done(reply.result);
+            });
+            try { port1.postMessage({id, method, args}); }
+            catch { close(); }
+          });
+        }});
+        return;
+      }
+      const reply = pending.get(data?.id);
+      if (reply) { pending.delete(data.id); reply(data); }
+    };
+    frame.addEventListener('load', () => {
+      frame.contentWindow.postMessage({type:'myPoiInit', source}, '*', [port2]);
+    }, {once:true});
+    document.body.append(frame);
+  });
+}
+
+let activeRelease, releaseLoading;
+function loadRelease() {
+  if (activeRelease) return Promise.resolve(activeRelease);
+  if (!releaseLoading) {
+    $('engineStatus').textContent = 'Checking for updates';
+    releaseLoading = (async () => {
+      if (!globalThis.crypto?.subtle) throw Error('Browser cryptography unavailable.');
+      const manifest = validateManifest(JSON.parse(utf8.decode(await downloadBytes(RELEASE_POINTER, 32768))));
+      const names = [manifest.engine, ...ASSETS];
+      const files = Object.fromEntries(await Promise.all(names.map(async name =>
+        [name, await readVerifiedAsset(manifest, name)])));
+      configureLookups(files);
+      const engine = await openEngine(files[manifest.engine] + '\n;\n' + files['worker-entry.js']);
+      activeRelease = {manifest, engine, files};
+      $('engineStatus').textContent = 'Engine ' + manifest.version + ' — Loaded from GitHub';
+      return activeRelease;
+    })().catch(error => {
+      $('engineStatus').textContent = 'Engine unavailable: ' + error.message;
+      throw error;
+    }).finally(() => { releaseLoading = null; });
+  }
+  return releaseLoading;
+}
+// END RELEASE LOADER
+  const INTERNAL={ports:'http://cmsiboc/services/api/ports',users:'http://cmsiboc/services/api/lookups/getusers'};
+  const $=id=>document.getElementById(id),value=id=>$(id).value.trim();
+  const state={parsed:null,pax:null,book:null,raw:'',generation:0,forms:new Map(),email:null,poiCopied:false,lookups:null,ports:{},users:null,userLoading:null};
+  const FORM_IDS=['pdSurname','pdGiven','pdGender','pdDob','pdAms','pdNationality','pdPassport','pdInterdiction','tdOfficer','tdFlightNumber','tdPoiSource','tdPnrNumber','tdOriginPort','tdTransit1','tdTransit2','tdArrivalPort','tdProfile1','tdProfile2','tdArrivalDate','tdArrHour','tdArrMin','tdDepartureDate','tdDepHour','tdDepMin','tdAloInvolved','bdBookingDate','bdBaggageWeight','bdReturnDate','bdTravelAgency'];
+  const getField=id=>id==='tdAloInvolved' ? document.querySelector('input[name="tdAloInvolved"]:checked')?.value || '' : $(id).value;
+  const setField=(id,v)=>{if(id==='tdAloInvolved')document.querySelectorAll('input[name="tdAloInvolved"]').forEach(el=>el.checked=el.value===v);else $(id).value=v??'';};
+  const snapshot=()=>Object.fromEntries(FORM_IDS.map(id=>[id,getField(id)]));
+  const apply=fields=>{for(const id of FORM_IDS)setField(id,fields[id]||'');indicators();};
+  function notice(id,text,bad=false){const el=$(id);el.textContent=text;el.className='status '+(bad?'bad':'ok');el.style.display=text?'block':'none';}
+  function options(id,items){const el=$(id),old=el.value;el.replaceChildren(new Option('',''));for(const item of items)el.add(new Option(item.text??item,item.value??item));el.value=old;}
+  function indicators(){
+    for(const field of document.querySelectorAll('#personalBox .field,#travelBox .field,#bookingBox .field')){
+      const controls=[...field.querySelectorAll('input,select')];
+      const missing=controls.some(control=>control.type==='radio'
+        ? !controls.some(option=>option.checked) : !control.value.trim());
+      field.querySelector('.label')?.classList.toggle('missing',missing);
+    }
+  }
+  let emailRequest=0;
+  function invalidateEmail(){emailRequest++;state.email=null;$('interdictionEmailBox').style.display='none';}
+  let selectedEmailLeg;
+  const offshoreRecords = new Map();
+  const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')];
+  const offshoreConflicts = {"always":[["45","6"],["14","4"],["3","13"],["3","60"]],"singleTicket":[["2","77"]],"singlePassport":[["72","76"],["72","28"],["76","28"]]};
+  let offshoreRevision = 0;
+
+  function renderOffshoreChecklist() {
+    const record = offshoreRecords.get(state.pax?.id);
+    $('offshoreChecklist').hidden = !record;
+    offshoreRevision++;
+    const pairs = [...offshoreConflicts.always,
+      ...(record?.singleTicket ? offshoreConflicts.singleTicket : []),
+      ...(record?.singlePassport ? offshoreConflicts.singlePassport : [])];
+    const disabled = new Set();
+    for (const [first,second] of pairs) {
+      if (record?.selected.has(first)) disabled.add(second);
+      if (record?.selected.has(second)) disabled.add(first);
+    }
+    for (const input of offshoreOptions) {
+      const selection = record?.selected.get(input.value);
+      input.checked = Boolean(selection);
+      input.parentElement.toggleAttribute('data-prefilled', selection === 'prefilled');
+      input.disabled = disabled.has(input.value);
+    }
+  }
+
+  function updateOffshoreChecklist({target}) {
+    const record = offshoreRecords.get(state.pax?.id);
+    if (!record || !isCurrent() || !offshoreOptions.includes(target) || target.disabled) return;
+    if (target.checked) record.selected.set(target.value, 'manual');
+    else record.selected.delete(target.value);
+    renderOffshoreChecklist();
+  }
+
+  function offshoreTransfer() {
+    const record = offshoreRecords.get(state.pax?.id);
+    if (!record?.selected.size) return null;
+    const selected = offshoreOptions.filter(input => !input.disabled &&
+      record.selected.has(input.value)).map(input => input.value);
+    if (!selected.length) return null;
+    const scopes = {};
+    for (const scope of ['singleTicket','singlePassport']) {
+      if (record[scope] && offshoreConflicts[scope].some(pair => pair.some(value => selected.includes(value)))) {
+        scopes[scope] = true;
+      }
+    }
+    return {
+      schema: 'mypoi-offshore-checklist',
+      version: 1,
+      record: record.token ??= crypto.randomUUID(),
+      selected,
+      ...scopes,
+    };
+  }
+
+  function invalidateCopy(){
+    state.poiCopied=false;$('interdiction').style.display='none';$('tdAlert').style.display='none';
+    $('tdAlertBox').style.display='none';notice('tdAlertStatus','');invalidateEmail();
+  }
+  async function copyTDAlert(){
+    if(!state.poiCopied||!isCurrent())return;
+    const {pdNationality,pdPassport}=state.pax.derived.fields;
+    $('tdAlertIssuingState').textContent=pdPassport?pdNationality:'';
+    $('tdAlertSerialNumber').textContent=pdPassport;
+    $('interdictionEmailBox').style.display='none';$('tdAlertBox').style.display='block';
+    const stamp=fingerprint();
+    const ok=await copy('Interdiction in progress - refer to CMS');
+    if(stamp!==fingerprint()||!state.poiCopied)return;
+    if(ok)notice('poiStatus','');
+    notice('tdAlertStatus',ok?'Copied TD alert text':'TD alert copy failed',!ok);
+  }
+  function resetAnalysis(){state.generation++;state.parsed=null;state.pax=null;state.book=null;state.forms.clear();invalidateCopy();
+    offshoreRecords.clear();renderOffshoreChecklist();
+    ['passengerBox','personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display='none');$('passengerList').replaceChildren();apply({});notice('parseNotice','');notice('poiStatus','');
+  }
+  async function fetchText(url){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+    try{const response=await fetch(url,{cache:'no-store',signal:controller.signal,referrerPolicy:'no-referrer'});if(!response.ok)throw Error('HTTP '+response.status);return await response.text();}finally{clearTimeout(timer);}
+  }
+  function configureLookups(files){
+      const results=['nationalities.json','airports.json','profile-codes.txt'].map(name=>({value:files[name]}));
+      const nat=JSON.parse(results[0].value),air=JSON.parse(results[1].value);
+      if(nat.schemaVersion!==1||!Array.isArray(nat.options)||!nat.codes||!nat.aliases||air.schemaVersion!==1||!air.airports||!Array.isArray(air.nzCodes))throw Error('Reference file format is invalid.');
+      const profiles=results[2].value.split(/\r?\n/).map(l=>{const i=l.indexOf('|');return i<1?null:{value:l.slice(0,i).trim(),text:l.slice(i+1).trim()};}).filter(Boolean);
+      if(!profiles.length)throw Error('Profile codes are empty or invalid.');
+      options('pdNationality',nat.options);options('tdProfile1',profiles);options('tdProfile2',profiles);
+      state.lookups={nat,air,profiles};
+  }
+  async function loadPorts(){try{const data=JSON.parse(await fetchText(INTERNAL.ports));const list=Array.isArray(data)?data:data.ports||data.data||data.items||[];
+    for(const p of list)if(p.Code&&p.Name)state.ports[String(p.Code).toUpperCase()]=String(p.Name);
+  }catch(e){/* Internal service is optional enrichment; codes remain editable. No invented names. */}}
+  function selectPassenger(id){if(state.pax)state.forms.set(state.pax.id,snapshot());
+    const book=state.parsed.bookings.find(b=>b.passengers.some(p=>p.id===id)),pax=book?.passengers.find(p=>p.id===id);if(!pax)return;
+    state.book=book;state.pax=pax;selectedEmailLeg=null;invalidateCopy();const derived=pax.derived;apply(state.forms.get(id)||derived.fields);notice('parseNotice',derived.warnings.join('\n'),true);
+    ['personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display=id==='poi'?'inline-block':'block');
+    if (!offshoreRecords.has(id)) {
+      const selected = new Map();
+      if (pax.documentFacts.male) selected.set('32', 'prefilled');
+      const age = pax.documentFacts.ageOnArrival;
+      if (Number.isInteger(age) && age >= 20 && age <= 45) selected.set('7', 'prefilled');
+      if (book.atLeastTwoMonths) selected.set('4', 'prefilled');
+      if (book.outsideDepartureRegions) selected.set('73', 'prefilled');
+      if (pax.documentFacts.differentNationality) selected.set('1', 'prefilled');
+      if (book.solo) selected.set('3', 'prefilled');
+      if (book.cash) selected.set('10', 'prefilled');
+      if (book.economy) selected.set('75', 'prefilled');
+      if (book.openTicket) selected.set('19', 'prefilled');
+      if (book.splitBooking) selected.set('49', 'prefilled');
+      if (book.differentCarrier) selected.set('56', 'prefilled');
+      if (Number.isInteger(book.stayDays) && book.stayDays >= 0 && book.stayDays < 14) {
+        selected.set('14', 'prefilled');
+      }
+      offshoreRecords.set(id, {token:null, selected, singleTicket:book.singleTicket, singlePassport:pax.singlePassport});
+    }
+    renderOffshoreChecklist();
+  }
+  async function analyse(){resetAnalysis();const generation=state.generation,raw=$('raw').value;if(!raw.trim())return;$('analyse').disabled=true;
+    try{const release=await loadRelease();if(generation!==state.generation)return;
+      const {nat,air}=state.lookups;
+      const parsed=await release.engine.call('analyse',raw,{nat,air,ports:state.ports});
+      if(generation!==state.generation)return;state.raw=raw;state.parsed=parsed;
+      const passengers=parsed.bookings.flatMap(b=>b.passengers);if(!passengers.length){notice('parseNotice','No supported passenger records found. Check the pasted PNR format.',true);return;}
+      for(const p of passengers){const row=document.createElement('label');row.className='radio-item';const radio=document.createElement('input');radio.type='radio';radio.name='passenger';radio.value=p.id;radio.id='pax_'+p.id.replace(':','_');
+        const text=document.createElement('span'),book=parsed.bookings.find(b=>b.passengers.includes(p));text.textContent=p.surname.toUpperCase()+', '+p.given+(passengers.filter(q=>q.surname===p.surname&&q.given===p.given).length>1?' (reference '+(p.ref||p.id)+')':'')+(parsed.bookings.length>1?' — '+(book.locators[0]?.locator||'booking '+(book.id+1)):'');row.append(radio,text);$('passengerList').append(row);
+      }$('passengerBox').style.display='block';$('passengerList').querySelector('input').checked=true;selectPassenger(passengers[0].id);
+    }catch(e){notice('parseNotice','Analysis unavailable: '+e.message,true);}finally{$('analyse').disabled=false;}
+  }
+  async function copy(text){try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true;}}catch(e){}
+    const active=document.activeElement,ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;left:-9999px';document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand('copy');}catch(e){}ta.remove();active?.focus();return ok;
+  }
+  const oneLine=s=>String(s||'').replace(/[\r\n\t]+/g,' ').trim();
+  const fingerprint=()=>JSON.stringify([state.generation,snapshot()]);
+  function isCurrent(){return !!state.pax&&$('raw').value===state.raw;}
+  async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint(),revision=offshoreRevision;$('poi').disabled=true;
+    try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||revision!==offshoreRevision||!isCurrent())throw Error('Details changed; copy again.');
+      const legacy=FORM_IDS.map(id=>oneLine(getField(id))).join('\n')+'\n'+state.raw.replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n---NEXT---\n'+notes;
+      const checklist=offshoreTransfer();
+      const text=checklist ? JSON.stringify({schema:'mypoi-poi',version:1,legacy,checklist}) : legacy;
+      const ok=await copy(text);if(stamp!==fingerprint()||revision!==offshoreRevision)return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';if(ok)notice('tdAlertStatus','');notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
+    }catch(e){notice('poiStatus',e.message,true);}finally{$('poi').disabled=false;}
+  }
+  function emailValues(){return {
+    surname:value('pdSurname').toUpperCase(),given:value('pdGiven'),flightNo:value('tdFlightNumber').toUpperCase(),arrPort:value('tdArrivalPort'),arrDate:value('tdArrivalDate'),gender:value('pdGender'),dob:value('pdDob'),nat:value('pdNationality'),passNo:value('pdPassport'),pnr:value('tdPnrNumber')};}
+  function departureLabel(leg,now){
+    if(!Number.isFinite(leg.departure))return {text:leg.port+' (time unavailable)',tone:'port-past'};
+    const minutes=(now-leg.departure)/60000;
+    const magnitude=Math.abs(minutes);
+    const hours=Math.round(magnitude/6)/10;
+    const unit=magnitude<6?Math.floor(magnitude)+' min':hours+(hours===1?' hour':' hours');
+    return {text:leg.port+' ('+(minutes<0?'−':'+')+unit+')',tone:minutes>=0?'port-past':magnitude<=60?'port-soon':'port-ahead'};
+  }
+  function prepareEmail(){
+    if(!state.poiCopied||!isCurrent())return;
+    invalidateEmail();
+    const {fields,interdictionPorts}=state.pax.derived;
+    const port=value('pdInterdiction').toUpperCase().match(/^([A-Z]{3})\b/)?.[1]||'';
+    const flight=value('tdFlightNumber').toUpperCase();
+    const carrier=flight.match(/^([A-Z0-9]{2})(?=\d)/)?.[1]||'';
+    const manual=(port!==fields.pdInterdiction?.slice(0,3)&&port!==selectedEmailLeg?.port)||flight!==fields.tdFlightNumber;
+    const legs=!manual&&interdictionPorts?.length?interdictionPorts:[{port,carrier,flight,departure:null}];
+    const now=Date.now();
+    const timed=legs.filter(leg=>Number.isFinite(leg.departure)).sort((a,b)=>a.departure-b.departure);
+    const selected=legs.includes(selectedEmailLeg)?selectedEmailLeg:timed.find(leg=>leg.departure>now)||timed.at(-1)||legs.at(-1);
+    const choices=$('emailPortOptions');
+    choices.replaceChildren();
+    for(const leg of legs){
+      const row=document.createElement('label'),input=document.createElement('input'),text=document.createElement('span');
+      input.type='radio';input.name='emailPort';input.value=leg.port;input.checked=leg===selected;
+      const {text:caption,tone}=departureLabel(leg,now);
+      text.textContent=caption;text.className=tone;
+      input.addEventListener('change',()=>loadEmailForPort(leg));
+      row.append(input,' ',text);choices.append(row);
+    }
+    showEmailPassengerOptions();
+    $('tdAlertBox').style.display='none';notice('tdAlertStatus','');$('tdAlert').style.display='inline-block';
+    $('interdictionEmailBox').style.display='block';
+    loadEmailForPort(selected);
+  }
+  async function loadEmailForPort(leg){
+    selectedEmailLeg=leg;
+    if(leg.port&&value('pdInterdiction').slice(0,3).toUpperCase()!==leg.port){
+      const name=state.ports[leg.port];
+      setField('pdInterdiction',name?leg.port+' '+name:leg.port);
+      indicators();
+    }
+    const request=++emailRequest,stamp=fingerprint();
+    state.email=null;
+    $('toField').value='';$('ccField').value='';$('ccRow').style.display='none';
+    $('interdictionEmailHeader').textContent='Interdiction e-mail for '+(leg.port||'selected port')+' — not sent';
+    notice('emailStatus','Preparing e-mail…');
+    try{
+      const release=await loadRelease();
+      const templates={contacts:release.files['inter-cont.txt'],subject:release.files['email-subject.txt'],body:release.files['interdiction-email.txt']};
+      if(!templates.subject.trim()||!templates.body.trim())throw Error('An email template is empty.');
+      const email=await release.engine.call('email',templates,leg.port,leg.carrier,emailValues());
+      if(request!==emailRequest||stamp!==fingerprint()||!state.poiCopied)return;
+      if(!email)throw Error('No To address found for '+(leg.port||'this port')+' and '+(leg.carrier||'this airline')+'. Choose another port or check the contact list.');
+      state.email={stamp,...email,bilingual:BILINGUAL_INTERDICTION_PORTS.has(leg.port)};
+      $('toField').value=email.to;$('ccField').value=email.cc;$('ccRow').style.display=email.cc?'grid':'none';
+      $('interdictionEmailHeader').textContent='E-mail prepared for '+value('tdFlightNumber')+' at '+leg.port+' — not sent';
+      notice('emailStatus',state.email.bilingual?'English and Chinese template ready':'English template ready');
+    }catch(e){if(request===emailRequest)notice('emailStatus',e.message,true);}
+  }
+  const BILINGUAL_INTERDICTION_PORTS=new Set(['CAN','CKG','CTU','HAK','HGH','HKG','PEK','PVG','SZX','TFU','TPE','TSN']);
+
+  function showEmailPassengerOptions(){
+    const group=$('emailPassengers'),options=$('emailPassengerOptions');
+    options.replaceChildren();
+    for(const pax of state.book.passengers){
+      if(pax.id===state.pax.id)continue;
+      const fields=state.forms.get(pax.id)||pax.derived.fields;
+      const label=document.createElement('label'),input=document.createElement('input');
+      input.type='checkbox';
+      input.checked=true;
+      input.value=pax.id;
+      label.append(input,' '+oneLine(fields.pdSurname||pax.surname).toUpperCase()+', '+oneLine(fields.pdGiven||pax.given));
+      options.append(label);
+    }
+    group.hidden=!options.childElementCount;
+  }
+
+  function additionalEmailPassengers(){
+    const fieldIds=['pdSurname','pdGiven','pdGender','pdDob','pdNationality','pdPassport','tdPnrNumber'];
+    const chosen=new Set(Array.from($('emailPassengerOptions').querySelectorAll('input:checked'),input=>input.value));
+    return state.book.passengers.filter(pax=>pax.id!==state.pax.id&&chosen.has(pax.id)).map(pax=>{
+      const fields=state.forms.get(pax.id)||pax.derived.fields;
+      const values=fieldIds.map(id=>oneLine(fields[id]));
+      values[0]=values[0].toUpperCase();
+      return values;
+    });
+  }
+
+  function formatEmailBody(text,bilingual,additional){
+    const escapeHtml=value=>value.replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
+    const table=rows=>'<table style="border-collapse:collapse;margin:0"><tbody>'+rows.map(([label,value])=>{
+      const cell='border:1pt solid #000;padding:3pt 5.4pt;vertical-align:top';
+      return '<tr><td style="'+cell+';width:'+(bilingual?'163':'113')+'pt">'+escapeHtml(label)+'</td><td style="'+cell+';width:170pt">'+(escapeHtml(value)||'&nbsp;')+'</td></tr>';
+    }).join('')+'</tbody></table>';
+    const sourceLabels=['Surname','Forenames','Gender','Birth date','Nationality','Passport Number','PNR Number'];
+    const labels=bilingual
+      ? ['Surname (姓)','Forenames (名)','Gender (性别)','Birth date (出生日期)','Nationality (国籍)','Passport Number (护照号码)','PNR Number (订票信息)']
+      : ['Surnames','Forenames','Gender','Birth date','Nationality','Passport #','PNR #'];
+    const paragraphs=text.trim().split(/\r?\n[ \t]*\r?\n/);
+    const flight=paragraphs.findIndex(p=>/^Flight Number:[^\r\n]*\r?\nDate of arrival:[^\r\n]*$/i.test(p));
+    const passenger=paragraphs.findIndex(p=>p.startsWith('Surname:'));
+    if(flight<0||passenger<=flight||!sourceLabels.every((label,index)=>paragraphs[passenger+index]?.startsWith(label+':')))return null;
+    const flightValues=paragraphs[flight].split(/\r?\n/).map(line=>line.slice(line.indexOf(':')+1).trim());
+    const flightRows=(bilingual?['Flight Number 飞机航班号','Date of arrival 到达时间']:['Flight Number','Date of arrival']).map((label,i)=>[label,flightValues[i]]);
+    const first=sourceLabels.map((label,index)=>paragraphs[passenger+index].split(/\r?\n/)[0].slice(label.length+1).trim());
+    const groups=[first,...additional].map(values=>labels.map((label,i)=>[label,values[i]]));
+    const plainRows=rows=>rows.map(([label,value])=>label+': '+value).join('\n');
+    const htmlParagraph=paragraph=>paragraph.split(/\r?\n/).map(line=>'<p style="margin:0">'+(escapeHtml(line)||'<br>')+'</p>').join('');
+    const sections=paragraphs.flatMap((paragraph,index)=>{
+      if(index===flight)return [{plain:plainRows(flightRows),html:bilingual?table(flightRows):htmlParagraph(plainRows(flightRows))}];
+      if(index===passenger)return groups.map((rows,i)=>{
+        const heading=groups.length>1?'Passenger '+(i+1)+(bilingual?' / 乘客 '+(i+1):''):'';
+        return {plain:[heading,plainRows(rows)].filter(Boolean).join('\n'),html:(heading?htmlParagraph(heading):'')+table(rows)};
+      });
+      if(index>passenger&&index<passenger+sourceLabels.length)return [];
+      let plain=bilingual?paragraph:paragraph.split(/\r?\n/).filter(line=>!/^\s*\p{Script=Han}/u.test(line)).join('\n').trim();
+      if(!bilingual)plain=plain.replace(' Please note: English is the official language of New Zealand. Please respond in English for better communication.','');
+      if(groups.length>1)plain=plain
+        .replace('below mentioned passenger prior','passengers listed below prior')
+        .replace('The passenger does not have','The passengers do not have')
+        .replace('permission to board the passenger','permission to board the passengers')
+        .replaceAll('此乘客','以下乘客').replaceAll('该乘客','以下乘客');
+      return plain?[{plain,html:htmlParagraph(plain)}]:[];
+    });
+    return {plain:sections.map(section=>section.plain).join('\n\n'),
+      html:'<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">'+sections.map(section=>section.html).join(htmlParagraph(''))+'</div>'};
+  }
+  async function copyFormattedEmail(text,html){
+    if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
+      try{
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html':new Blob([html],{type:'text/html'}),
+          'text/plain':new Blob([text],{type:'text/plain'})
+        })]);
+        return true;
+      }catch(e){}
+    }
+    let copied=false;
+    const onCopy=event=>{
+      if(!event.clipboardData)return;
+      event.clipboardData.setData('text/html',html);
+      event.clipboardData.setData('text/plain',text);
+      event.preventDefault();
+      copied=true;
+    };
+    document.addEventListener('copy',onCopy);
+    try{return document.execCommand('copy')&&copied;}
+    catch(e){return false;}
+    finally{document.removeEventListener('copy',onCopy);}
+  }
+  async function copyEmail(key){try{await loadRelease();}catch(e){notice('emailStatus',e.message,true);return;}if(!state.email)return;if(state.email.stamp!==fingerprint()){invalidateEmail();return;}
+    if(key==='body'){
+      const body=formatEmailBody(state.email.body,state.email.bilingual,additionalEmailPassengers());
+      if(!body){notice('emailStatus','The e-mail template could not be formatted.',true);return;}
+      const ok=await copyFormattedEmail(body.plain,body.html);
+      notice('emailStatus',ok?'Copied e-mail body with tables':'This browser could not copy the formatted e-mail body.',!ok);
+      return;
+    }
+    const passengerCount=key==='subject'?1+additionalEmailPassengers().length:1;
+    const text=passengerCount>1?'Interdiction Request for '+passengerCount+' passengers on flight '+value('tdFlightNumber').toUpperCase():state.email[key];
+    const ok=await copy(text);notice('emailStatus',ok?'Copied '+({to:'To addresses',cc:'CC addresses',subject:'Subject',body:'e-mail body'}[key]):'Copy failed',!ok);}
+  let officerTimer;
+  async function officers(){if(state.users)return state.users;if(state.userLoading)return state.userLoading;
+    state.userLoading=(async()=>{const data=JSON.parse(await fetchText(INTERNAL.users));state.users=[...new Set((Array.isArray(data)?data:data.users||data.data||data.items||[]).map(p=>p.Name||p.DisplayName||p.FullName||p.UserName).filter(Boolean))].sort();return state.users;})().finally(()=>state.userLoading=null);return state.userLoading;
+  }
+  $('tdOfficer').addEventListener('input',()=>{clearTimeout(officerTimer);officerTimer=setTimeout(async()=>{try{const names=await officers(),q=value('tdOfficer').toLowerCase();$('officerList').replaceChildren();for(const n of names.filter(n=>n.toLowerCase().includes(q)).slice(0,50))$('officerList').append(new Option(n,n));}catch(e){$('tdOfficer').title='Officer lookup unavailable; type the name manually.';}},200);});
+  $('analyse').addEventListener('click',analyse);$('raw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!$('analyse').disabled)analyse();}});
+  $('raw').addEventListener('input',resetAnalysis);$('passengerList').addEventListener('change',e=>{if(e.target.name==='passenger')selectPassenger(e.target.value);});
+  for(const id of FORM_IDS.filter(id=>id!=='tdAloInvolved')){const el=$(id);const changed=()=>{if(id==='pdInterdiction'||id==='tdFlightNumber')selectedEmailLeg=null;invalidateCopy();indicators();};el.addEventListener('input',changed);el.addEventListener('change',changed);}
+  document.querySelectorAll('[name="tdAloInvolved"]').forEach(el=>el.addEventListener('change',()=>{invalidateCopy();indicators();}));
+  $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);$('tdAlert').addEventListener('click',copyTDAlert);
+  $('offshoreChecklist').addEventListener('change',updateOffshoreChecklist);
+  for(const [id,key] of [['copyToBtn','to'],['copyCcBtn','cc'],['copySubjectBtn','subject'],['copyBodyBtn','body']])$(id).addEventListener('click',()=>copyEmail(key));
+  for(const [id,max] of [['tdArrHour',23],['tdArrMin',59],['tdDepHour',23],['tdDepMin',59]])options(id,Array.from({length:max+1},(_,i)=>String(i).padStart(2,'0')));
+  for(const id of ['poi','interdiction','tdAlert']){const el=$(id);el.addEventListener('mouseenter',()=>el.classList.add('tip-on'));el.addEventListener('mouseleave',()=>el.classList.remove('tip-on'));el.addEventListener('mousemove',e=>{el.style.setProperty('--tip-x',e.offsetX+'px');el.style.setProperty('--tip-y',e.offsetY+'px');});}
+  // Label existing fields for assistive technology without altering their visual layout.
+  document.querySelectorAll('.field').forEach((field,i)=>{const label=field.querySelector('.label');if(!label)return;label.id='field_label_'+i;field.querySelectorAll('input,select').forEach(el=>el.setAttribute('aria-labelledby',label.id));});
+  indicators();loadRelease().catch(()=>{});loadPorts();
+})();
+
+</script>
+</body>
+</html>

@@ -90,6 +90,30 @@
     return country;
   }
 
+  function confirmedPlaces(flight, sourceByIndex) {
+    const following = sourceByIndex.get(flight.index + 1);
+    const rpi = following?.tag === 'TRA' ? sourceByIndex.get(flight.index + 2) : following;
+    const quantity = rpi?.c[0]?.[0] ?? '';
+    return rpi?.tag === 'RPI' && rpi.c[1]?.[0] === 'HK' && /^\d+$/.test(quantity)
+      ? Number(quantity) : null;
+  }
+
+  function sharedAgeArrival(book, air, segments, sourceByIndex) {
+    const {passengers} = book;
+    if (passengers.length < 2 ||
+        book.warnings.includes('An open, non-air or incomplete travel segment needs manual review.') ||
+        !passengers.every(pax => pax.type === 'A' && pax.ref) ||
+        new Set(passengers.map(pax => pax.ref)).size !== passengers.length) return null;
+
+    // The pushed leg must have a confirmed place for every identified adult.
+    const arrivals = activeFlights(book).filter(flight => flight.status === 'HK' && flight.arrDate &&
+      !isNzAirport(flight.dep, air) && isNzAirport(flight.arr, air) &&
+      matchesPushedFlight(flight, segments));
+    if (arrivals.length !== 1) return null;
+    const [arrival] = arrivals;
+    return confirmedPlaces(arrival, sourceByIndex) === passengers.length ? arrival.arrDate : null;
+  }
+
   function bookedItinerary(book, air, segments, sourceByIndex) {
     // The parser does not link each flight segment to an individual member of a group.
     if (book.passengers.length !== 1 ||
@@ -104,9 +128,7 @@
     if (candidates.length !== 1) return {};
     const [arrival] = candidates;
     const arrivalDate = arrival.arrDate;
-    const following = sourceByIndex.get(arrival.index + 1);
-    const rpi = following?.tag === 'TRA' ? sourceByIndex.get(arrival.index + 2) : following;
-    const oneConfirmedSeat = rpi?.tag === 'RPI' && rpi.c[1]?.[0] === 'HK' && /^0*1$/.test(rpi.c[0]?.[0] ?? '');
+    const oneConfirmedSeat = confirmedPlaces(arrival, sourceByIndex) === 1;
     const facts = {arrivalDate, oneConfirmedSeat, departureCountry:departureCountry(book, arrival, air)};
     const arrived = engine.localInstant(arrivalDate, arrival.arrTime, airports[arrival.arr]?.tz).ms;
     if (!Number.isFinite(arrived)) return facts;
@@ -261,6 +283,7 @@
         result = {warnings:parsed.warnings, bookings:parsed.bookings.map(book => {
           const {arrivalDate, oneConfirmedSeat, stayDays, atLeastTwoMonths, differentCarrier, visitLegs, departureCountry} =
             bookedItinerary(book, context.air, segments, sourceByIndex);
+          const ageArrival = arrivalDate ?? sharedAgeArrival(book, context.air, segments, sourceByIndex);
           const markers = explicitItineraryMarkers(book, segments, parsed.bookings.length, context.air);
           const singleTicket = singleTicketForTraveller(book, segments, parsed.bookings.length);
           const solo = Boolean(oneConfirmedSeat && parsed.bookings.length === 1 && !markers.splitBooking &&
@@ -277,7 +300,7 @@
               id:pax.id, surname:pax.surname, given:engine.pretty(pax.given), ref:pax.ref,
               singlePassport:pax.details.docType === 'P' && Boolean(pax.details.docNo),
               derived:engine.derive(book, pax, {...context, parseWarnings:parsed.warnings}),
-              documentFacts:documentFacts(pax, arrivalDate, departureCountry),
+              documentFacts:documentFacts(pax, ageArrival, departureCountry),
             })),
           };
         })};

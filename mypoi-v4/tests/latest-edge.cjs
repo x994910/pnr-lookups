@@ -105,7 +105,7 @@ function assertEmailLineBreaks(html){
 }
 
 await cmd('Page.navigate',{url:pathToFileURL(candidatePath).href});
-const loaded = version => until(()=>ev("document.getElementById('engineStatus')?.textContent.includes("+JSON.stringify(version+" — Loaded from GitHub")+")"));
+const loaded = version => until(()=>ev("document.getElementById('engineStatus')?.textContent === "+JSON.stringify("Engine "+version)));
 try { await loaded(currentVersion); } catch (error) { throw Error(await ev("document.getElementById('engineStatus')?.textContent") || error.message); }
 await ev("document.getElementById('raw').value="+JSON.stringify(sample));
 await ev("document.getElementById('analyse').click()");

@@ -636,7 +636,7 @@ function loadRelease() {
       configureLookups(files);
       const engine = await openEngine(files[manifest.engine] + '\n;\n' + files['worker-entry.js']);
       activeRelease = {manifest, engine, files};
-      $('engineStatus').textContent = 'Engine ' + manifest.version + ' — Loaded from GitHub';
+      $('engineStatus').textContent = 'Engine ' + manifest.version;
       return activeRelease;
     })().catch(error => {
       $('engineStatus').textContent = 'Engine unavailable: ' + error.message;

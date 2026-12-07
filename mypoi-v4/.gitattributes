@@ -7,3 +7,4 @@ inter-cont.txt -text
 poi-notes.txt -text
 email-subject.txt -text
 interdiction-email.txt -text
+worker-entry.js text eol=lf

@@ -317,3 +317,29 @@ testCase('Genuine DOCS names ending in title-like letters survive without corrob
     assert.equal(book.passengers[0].details.docNo, 'TEST0001');
   }
 });
+
+
+const case5 = require('./case-5.cjs');
+testCase('Case #5 keeps a title-only booking mononym with its passport fields',()=>{
+  const parsed=P.parse(case5.sample);
+  const [book]=parsed.bookings;
+  assert.equal(book.passengers.length,1);
+  const [pax]=book.passengers;
+  assert.equal(pax.ref,'1');
+  assert.equal(pax.docs[0].surname,'LNU');
+  assert.equal(pax.docs[0].given,'NORTHWIND');
+  const {fields}=P.derive(book,pax,{nat:require('../nationalities.json'),air,ports:{},parseWarnings:parsed.warnings});
+  assert.deepEqual({...Object.fromEntries(Object.keys(case5.fields).map(key=>[key,fields[key]]))},case5.fields);
+});
+testCase('Case #5 keeps unrelated or ambiguous LNU documents separate',()=>{
+  for(const sample of [
+    case5.sample.replace('/LNU/NORTHWIND','/LNU/OTHERNAME'),
+    case5.sample.replace('MS::1','ALICE MS::1'),
+    case5.sample.replace("REF+:FAKE005'", "TIF+NORTHWIND:I+MR::2'"),
+    case5.sample.replace("REF+:FAKE005'", "REF+:FAKE005'SSR+DOCS:HK:1:FJ:::::/P/IND/OTHERPASS/IND/08NOV00/F/10DEC35/LNU/NORTHWIND'"),
+  ]){
+    const [book]=P.parse(sample).bookings;
+    const pax=book.passengers.find(passenger=>passenger.ref==='1');
+    assert.equal(pax.docs.length,0);
+  }
+});

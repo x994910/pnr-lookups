@@ -325,6 +325,19 @@ if (case3.supportsCase3(bundle)) {
   console.log('Case #3 Edge scenario skipped: it requires engine 1.0.6 or later.');
 }
 
+const case5 = require('./case-5.cjs');
+await ev(byId('raw')+'.value='+JSON.stringify(case5.sample));
+await click('analyse');
+await until(()=>ev(byId('tdPnrNumber')+".value==='DEMO05' && !"+byId('analyse')+'.disabled'));
+assert.equal(await ev("document.querySelectorAll('#passengerList input').length"),1);
+assert.deepEqual(await ev('Object.fromEntries('+JSON.stringify(Object.keys(case5.fields))+
+  '.map(id=>[id,document.getElementById(id).value]))'),case5.fields);
+assert.equal(await ev(byId('pdAms')+'.value'),'');
+const case5Clipboard=(await copyWithChecklist()).legacy;
+const firstEight=case5Clipboard.split('\n').slice(0,8);
+assert.deepEqual(firstEight,['NORTHWIND','','Female','08/11/2000','','India','DEMOCASE5','NAN']);
+console.log('Case #5 Edge passed: one traveller, all Personal Details and POI clipboard fields.');
+
 const inbound = "TIF+PREFILL:I+SAMPLE:A:1'RCI+NZ:STAY01'TVL+161126:1800:171126:0900+SIN+AKL+NZ+281:A'RPI+1+HK'";
 const onward = (date, time = '1200', status = 'HK', flight = 288) =>
   "TVL+" + date + ":" + time + ":" + date + ":2100+AKL+SIN+NZ+" + flight + ":Y'RPI+1+" + status + "'";

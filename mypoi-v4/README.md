@@ -6,6 +6,10 @@ Maintain the form and officer interactions in `MyPOI.html`. Maintain the loader 
 
 The operational bookmarklet and any internal work-form copy, mapping or fixture belong in the approved private workspace. The bookmarklet is separately installed and uses the existing clipboard protocol. Use fictional passenger data in repository tests. The existing workplace port and officer services are external to this release and are mocked in Edge.
 
+## AU email distribution
+
+The repository HTML leaves the AU email configuration empty. For a private office copy, populate the `auEmail` object with the approved `to`, `cc`, `subject`, `intro` and `purpose` values. Keep that configured HTML and the generated workplace bookmarklet in the approved private workspace. Use the same conflicts from the HTML when regenerating the private bookmarklet. The AU copy controls require a compatible v4 worker from the release manifest.
+
 ## Build and test
 
 Run these commands from `mypoi-v4/` with Node.js 22 or newer and desktop Edge. Set `MYPOI_EDGE` for a non-default Edge installation.

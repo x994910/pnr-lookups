@@ -26,6 +26,8 @@ font: 13px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono"
 .action-bar { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-top:0.65rem; }
 .action-bar button { border:1px solid #bbb; background:#f3f3f3; padding:0.45rem 0.8rem; border-radius:4px; cursor:pointer; }
 .action-bar button:hover { background:#ececec; }
+#auCheck { margin-left:auto; }
+#auCheck[aria-expanded="true"] { background:#d7ecff; border-color:#8cb4db; }
 
 /* POI button colour and visibility rules */
 #poi { background:#FCCC28; display:none; }
@@ -203,6 +205,7 @@ button:disabled { opacity:.55; cursor:wait; }
   </button>
   <span id="tdAlertStatus" class="status" aria-live="polite"></span>
   <span id="poiStatus" class="status" aria-live="polite"></span>
+  <button id="auCheck" type="button" aria-controls="auEmailBox" aria-expanded="false" hidden>AU</button>
 </div>
 <div id="loadNotice" class="status" role="status"></div>
 <div id="parseNotice" class="status" role="status"></div>
@@ -251,6 +254,17 @@ button:disabled { opacity:.55; cursor:wait; }
   <dt id="tdAlertAuthorisedLabel">Authorised</dt>
   <dd><input id="tdAlertAuthorised" type="checkbox" aria-labelledby="tdAlertAuthorisedLabel" checked disabled /></dd>
 </dl>
+</fieldset>
+
+<fieldset id="auEmailBox" hidden>
+<legend>AU Request for Information</legend>
+<div class="email-actions">
+  <button type="button" data-au-copy="to">To</button>
+  <button type="button" data-au-copy="cc">CC</button>
+  <button type="button" data-au-copy="subject">Subject</button>
+  <button type="button" data-au-copy="body">E-mail Body</button>
+  <span id="auEmailStatus" class="status" aria-live="polite"></span>
+</div>
 </fieldset>
 
 <fieldset id="passengerBox">
@@ -655,7 +669,7 @@ function loadRelease() {
   let selectedEmailLeg;
   const offshoreRecords = new Map();
   const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')];
-  const offshoreConflicts = {"always":[["45","6"],["14","4"],["3","13"],["3","60"]],"singleTicket":[["2","77"]],"singlePassport":[["72","76"],["72","28"],["76","28"]]};
+  const offshoreConflicts = {"always":[["45","6"],["61","81"],["14","4"],["3","13"],["3","60"]],"singleTicket":[["2","77"]],"singlePassport":[["72","76"],["72","28"],["76","28"]]};
   let offshoreRevision = 0;
 
   function renderOffshoreChecklist() {
@@ -707,12 +721,32 @@ function loadRelease() {
     };
   }
 
+  const auEmail = null; // Private deployment replaces this configuration.
+  let auCopyRequest=0;
+  function hideAuEmail(){
+    auCopyRequest++;
+    $('auEmailBox').hidden=true;
+    $('auCheck').setAttribute('aria-expanded','false');
+    notice('auEmailStatus','');
+  }
+  function prepareAuEmail(){
+    if(!isCurrent())return;
+    invalidateEmail();
+    $('tdAlertBox').style.display='none';
+    notice('tdAlertStatus','');
+    notice('auEmailStatus','');
+    $('auEmailBox').hidden=false;
+    $('auCheck').setAttribute('aria-expanded','true');
+  }
+
   function invalidateCopy(){
+    hideAuEmail();
     state.poiCopied=false;$('interdiction').style.display='none';$('tdAlert').style.display='none';
     $('tdAlertBox').style.display='none';notice('tdAlertStatus','');invalidateEmail();
   }
   async function copyTDAlert(){
     if(!state.poiCopied||!isCurrent())return;
+    hideAuEmail();
     const {pdNationality,pdPassport}=state.pax.derived.fields;
     $('tdAlertIssuingState').textContent=pdPassport?pdNationality:'';
     $('tdAlertSerialNumber').textContent=pdPassport;
@@ -724,6 +758,7 @@ function loadRelease() {
     notice('tdAlertStatus',ok?'Copied TD alert text':'TD alert copy failed',!ok);
   }
   function resetAnalysis(){state.generation++;state.parsed=null;state.pax=null;state.book=null;state.forms.clear();invalidateCopy();
+    $('auCheck').hidden=true;
     offshoreRecords.clear();renderOffshoreChecklist();
     ['passengerBox','personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display='none');$('passengerList').replaceChildren();apply({});notice('parseNotice','');notice('poiStatus','');
   }
@@ -745,6 +780,7 @@ function loadRelease() {
   function selectPassenger(id){if(state.pax)state.forms.set(state.pax.id,snapshot());
     const book=state.parsed.bookings.find(b=>b.passengers.some(p=>p.id===id)),pax=book?.passengers.find(p=>p.id===id);if(!pax)return;
     state.book=book;state.pax=pax;selectedEmailLeg=null;invalidateCopy();const derived=pax.derived;apply(state.forms.get(id)||derived.fields);notice('parseNotice',derived.warnings.join('\n'),true);
+    $('auCheck').hidden=false;
     ['personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display=id==='poi'?'inline-block':'block');
     if (!offshoreRecords.has(id)) {
       const selected = new Map();
@@ -804,6 +840,7 @@ function loadRelease() {
   }
   function prepareEmail(){
     if(!state.poiCopied||!isCurrent())return;
+    hideAuEmail();
     invalidateEmail();
     const {fields,interdictionPorts}=state.pax.derived;
     const port=value('pdInterdiction').toUpperCase().match(/^([A-Z]{3})\b/)?.[1]||'';
@@ -883,12 +920,14 @@ function loadRelease() {
     });
   }
 
-  function formatEmailBody(text,bilingual,additional){
-    const escapeHtml=value=>value.replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
-    const table=rows=>'<table style="border-collapse:collapse;margin:0"><tbody>'+rows.map(([label,value])=>{
+  const escapeHtml=value=>value.replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
+  const emailParagraph=paragraph=>paragraph.split(/\r?\n/).map(line=>'<p style="margin:0">'+(escapeHtml(line)||'<br>')+'</p>').join('');
+  const plainEmailRows=rows=>rows.map(([label,value])=>label+': '+value).join('\n');
+  const emailTable=(rows,bilingual=false)=>'<table style="border-collapse:collapse;margin:0"><tbody>'+rows.map(([label,value])=>{
       const cell='border:1pt solid #000;padding:3pt 5.4pt;vertical-align:top';
       return '<tr><td style="'+cell+';width:'+(bilingual?'163':'113')+'pt">'+escapeHtml(label)+'</td><td style="'+cell+';width:170pt">'+(escapeHtml(value)||'&nbsp;')+'</td></tr>';
     }).join('')+'</tbody></table>';
+  function formatEmailBody(text,bilingual,additional){
     const sourceLabels=['Surname','Forenames','Gender','Birth date','Nationality','Passport Number','PNR Number'];
     const labels=bilingual
       ? ['Surname (姓)','Forenames (名)','Gender (性别)','Birth date (出生日期)','Nationality (国籍)','Passport Number (护照号码)','PNR Number (订票信息)']
@@ -901,13 +940,12 @@ function loadRelease() {
     const flightRows=(bilingual?['Flight Number 飞机航班号','Date of arrival 到达时间']:['Flight Number','Date of arrival']).map((label,i)=>[label,flightValues[i]]);
     const first=sourceLabels.map((label,index)=>paragraphs[passenger+index].split(/\r?\n/)[0].slice(label.length+1).trim());
     const groups=[first,...additional].map(values=>labels.map((label,i)=>[label,values[i]]));
-    const plainRows=rows=>rows.map(([label,value])=>label+': '+value).join('\n');
-    const htmlParagraph=paragraph=>paragraph.split(/\r?\n/).map(line=>'<p style="margin:0">'+(escapeHtml(line)||'<br>')+'</p>').join('');
+    const table=rows=>emailTable(rows,bilingual);
     const sections=paragraphs.flatMap((paragraph,index)=>{
-      if(index===flight)return [{plain:plainRows(flightRows),html:bilingual?table(flightRows):htmlParagraph(plainRows(flightRows))}];
+      if(index===flight)return [{plain:plainEmailRows(flightRows),html:bilingual?table(flightRows):emailParagraph(plainEmailRows(flightRows))}];
       if(index===passenger)return groups.map((rows,i)=>{
         const heading=groups.length>1?'Passenger '+(i+1)+(bilingual?' / 乘客 '+(i+1):''):'';
-        return {plain:[heading,plainRows(rows)].filter(Boolean).join('\n'),html:(heading?htmlParagraph(heading):'')+table(rows)};
+        return {plain:[heading,plainEmailRows(rows)].filter(Boolean).join('\n'),html:(heading?emailParagraph(heading):'')+table(rows)};
       });
       if(index>passenger&&index<passenger+sourceLabels.length)return [];
       let plain=bilingual?paragraph:paragraph.split(/\r?\n/).filter(line=>!/^\s*\p{Script=Han}/u.test(line)).join('\n').trim();
@@ -917,10 +955,10 @@ function loadRelease() {
         .replace('The passenger does not have','The passengers do not have')
         .replace('permission to board the passenger','permission to board the passengers')
         .replaceAll('此乘客','以下乘客').replaceAll('该乘客','以下乘客');
-      return plain?[{plain,html:htmlParagraph(plain)}]:[];
+      return plain?[{plain,html:emailParagraph(plain)}]:[];
     });
     return {plain:sections.map(section=>section.plain).join('\n\n'),
-      html:'<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">'+sections.map(section=>section.html).join(htmlParagraph(''))+'</div>'};
+      html:'<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">'+sections.map(section=>section.html).join(emailParagraph(''))+'</div>'};
   }
   async function copyFormattedEmail(text,html){
     if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
@@ -945,6 +983,43 @@ function loadRelease() {
     catch(e){return false;}
     finally{document.removeEventListener('copy',onCopy);}
   }
+  async function copyAuEmail(key){
+    if($('auEmailBox').hidden||!isCurrent())return;
+    if(!auEmail){notice('auEmailStatus','AU e-mail configuration is unavailable.',true);return;}
+    const request=++auCopyRequest,stamp=fingerprint();
+    const stillCurrent=()=>request===auCopyRequest&&!$('auEmailBox').hidden&&stamp===fingerprint();
+    notice('auEmailStatus','');
+    if(key!=='body'){
+      const ok=await copy(auEmail[key]);
+      if(stillCurrent())notice('auEmailStatus',ok?'Copied '+{to:'To',cc:'CC',subject:'Subject'}[key]:'Copy failed',!ok);
+      return;
+    }
+    let arrival;
+    try {
+      const {engine}=await loadRelease();
+      const airport=value('tdArrivalPort').toUpperCase().match(/^([A-Z]{3})\b/)?.[1]||'';
+      arrival=await engine.call('arrivalTime',value('tdArrivalDate'),value('tdArrHour')+value('tdArrMin'),airport,state.lookups.air);
+    } catch {
+      if(stillCurrent())notice('auEmailStatus','AU e-mail body unavailable. Check the installed release.',true);
+      return;
+    }
+    if(!stillCurrent())return;
+    const minutes=Number.isFinite(arrival)?Math.ceil((arrival-Date.now())/60000):null;
+    const remaining=minutes===null?'Unable to determine':minutes<=0?'Scheduled arrival time has passed':
+      Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min';
+    const pax=emailValues();
+    const rows=[
+      ['Surname',pax.surname],['Forenames',pax.given],['Gender',pax.gender],['Date of birth',pax.dob],
+      ['Nationality',pax.nat],['Passport #',pax.passNo],['Flight number',pax.flightNo],
+      ['Journey status','Pre-arrival'],['Time until arrival in NZ',remaining],
+    ].map(([label,text])=>[label,oneLine(text)]);
+    const {intro,purpose}=auEmail;
+    const plain=['Greetings,',intro,plainEmailRows(rows),purpose].join('\n\n');
+    const rich='<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">'+
+      [emailParagraph('Greetings,'),emailParagraph(intro),emailTable(rows),emailParagraph(purpose)].join(emailParagraph(''))+'</div>';
+    const ok=await copyFormattedEmail(plain,rich);
+    if(stillCurrent())notice('auEmailStatus',ok?'Copied e-mail body':'This browser could not copy the formatted e-mail body.',!ok);
+  }
   async function copyEmail(key){try{await loadRelease();}catch(e){notice('emailStatus',e.message,true);return;}if(!state.email)return;if(state.email.stamp!==fingerprint()){invalidateEmail();return;}
     if(key==='body'){
       const body=formatEmailBody(state.email.body,state.email.bilingual,additionalEmailPassengers());
@@ -966,6 +1041,8 @@ function loadRelease() {
   for(const id of FORM_IDS.filter(id=>id!=='tdAloInvolved')){const el=$(id);const changed=()=>{if(id==='pdInterdiction'||id==='tdFlightNumber')selectedEmailLeg=null;invalidateCopy();indicators();};el.addEventListener('input',changed);el.addEventListener('change',changed);}
   document.querySelectorAll('[name="tdAloInvolved"]').forEach(el=>el.addEventListener('change',()=>{invalidateCopy();indicators();}));
   $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);$('tdAlert').addEventListener('click',copyTDAlert);
+  $('auCheck').addEventListener('click',prepareAuEmail);
+  document.querySelectorAll('[data-au-copy]').forEach(button=>button.addEventListener('click',()=>copyAuEmail(button.dataset.auCopy)));
   $('offshoreChecklist').addEventListener('change',updateOffshoreChecklist);
   for(const [id,key] of [['copyToBtn','to'],['copyCcBtn','cc'],['copySubjectBtn','subject'],['copyBodyBtn','body']])$(id).addEventListener('click',()=>copyEmail(key));
   for(const [id,max] of [['tdArrHour',23],['tdArrMin',59],['tdDepHour',23],['tdDepMin',59]])options(id,Array.from({length:max+1},(_,i)=>String(i).padStart(2,'0')));

@@ -24,7 +24,16 @@ const currentVersion=bundle.slice('pnr-engine-'.length,-'.js'.length);
 const {createHash}=require('node:crypto');
 const http=require('node:http');
 const candidatePath=path.join(temp,'latest-mypoi-browser-demo.html');
-fs.copyFileSync(path.join(candidate,'MyPOI.html'),candidatePath);
+const auFixture = {
+  to:'primary@example.invalid',
+  cc:'copy@example.invalid',
+  subject:'Request for information',
+  intro:'We would appreciate a fictional visa check:',
+  purpose:'This information is requested for the fictional AU test.',
+};
+const testAuEmail = process.env.MYPOI_TEST_AU_CONFIG ? JSON.parse(fs.readFileSync(process.env.MYPOI_TEST_AU_CONFIG,'utf8')) : auFixture;
+const html = fs.readFileSync(process.env.MYPOI_TEST_HTML || path.join(candidate,'MyPOI.html'),'utf8');
+fs.writeFileSync(candidatePath,html.replace('const auEmail = null;',()=> 'const auEmail = '+JSON.stringify(auFixture)+';'));
 const assetNames=Object.keys(release.hashes).filter(name=>name!==release.engine);
 for(const name of assetNames) files[name]=fs.readFileSync(path.join(candidate,name));
 const fictionalNotes = 'Fictional note line 1\n\nFictional note line 3\n';
@@ -589,6 +598,60 @@ const unscoped = (await copyWithChecklist()).checklist;
 assert.equal(unscoped.singleTicket, undefined);
 assert.equal(unscoped.singlePassport, undefined);
 console.log('Linked indicators Edge passed: both stay directions, green and red states, keyboard and label toggles, solo versus group with compatible group ticks, and scoped passport and ticket conflicts.');
+
+
+await cmd('Page.reload',{ignoreCache:true});
+await loaded(currentVersion);
+assert.equal(await ev("document.getElementById('auCheck').hidden"), true);
+await ev("Date.now=()=>Date.UTC(2026,10,16,23,15);document.getElementById('raw').value="+JSON.stringify(itinerary)+";document.getElementById('analyse').click()");
+await until(()=>ev("!document.getElementById('auCheck').hidden"));
+await click('auCheck');
+assert.equal(await ev("document.getElementById('auEmailBox').nextElementSibling.id"),'passengerBox');
+assert.deepEqual(await ev("[...document.querySelectorAll('#auEmailBox button')].map(button=>button.textContent)"),['To','CC','Subject','E-mail Body']);
+assert.equal(await ev("document.querySelector('#auEmailBox input, #auEmailBox textarea, #auEmailBox table')===null"),true);
+for(const [index,key] of ['to','cc','subject','body'].entries()){
+  await ev("document.querySelector('[data-au-copy="+key+"]').click()");
+  await until(()=>ev('window.copied.length==='+String(index+1)+" && document.getElementById('auEmailStatus').textContent.startsWith('Copied')"));
+}
+const auCopies=await ev('window.copied');
+assert.deepEqual(auCopies.slice(0,2), [testAuEmail.to,testAuEmail.cc]);
+assert.equal(auCopies[2],'Request for information');
+assert.match(auCopies[3],/^Greetings,\n\nWe would appreciate/);
+assert.match(auCopies[3],/Surname: TESTER\nForenames: Alice/);
+assert.match(auCopies[3],/Journey status: Pre-arrival\nTime until arrival in NZ: 1 h 15 min\n\nThis information/);
+assert.doesNotMatch(auCopies[3],/Thank you and regards|\[NAME\]|Border Officer/);
+assert.match((await ev('window.formatted.at(-1)')).html,/<\/table><p style="margin:0"><br><\/p>/);
+await passenger(1);
+assert.equal(await ev("document.getElementById('auEmailBox').hidden"),true);
+await click('auCheck');
+await ev("document.querySelector('[data-au-copy=body]').click()");
+await until(()=>ev("window.copied.length===5"));
+assert.match(await ev('window.copied.at(-1)'),/Surname: OTHER\nForenames: Bob/);
+assert.doesNotMatch(await ev('window.copied.at(-1)'),/TEST0001/);
+await ev("document.getElementById('tdArrHour').value='';document.getElementById('tdArrHour').dispatchEvent(new Event('change'))");
+assert.equal(await ev("document.getElementById('auEmailBox').hidden"),true);
+await click('auCheck');
+await ev("document.querySelector('[data-au-copy=body]').click()");
+await until(()=>ev('window.copied.length===6'));
+assert.match(await ev('window.copied.at(-1)'),/Time until arrival in NZ: Unable to determine/);
+await ev("document.getElementById('raw').dispatchEvent(new Event('input'))");
+assert.equal(await ev("document.getElementById('auCheck').hidden && document.getElementById('auEmailBox').hidden"),true);
+console.log('AU Edge passed: four clipboard actions, hidden content, formatted spacing, Pre-arrival countdown, passenger isolation and reset.');
+
+await ev("document.getElementById('analyse').click()");
+await until(()=>ev("!document.getElementById('offshoreChecklist').hidden"));
+const nzHistory = id => "document.querySelector('#offshoreChecklist input[value="+JSON.stringify(id)+"]')";
+for(const [selected,excluded] of [['61','81'],['81','61']]){
+  await ev(nzHistory(selected)+'.click()');
+  assert.ok(await ev(nzHistory(selected)+'.checked'));
+  assert.ok(await ev(nzHistory(excluded)+'.disabled'));
+  assert.ok(await ev('!'+nzHistory('83')+'.disabled'));
+  const transfer=(await copyWithChecklist()).checklist.selected;
+  assert.ok(transfer.includes(selected));
+  assert.ok(!transfer.includes(excluded));
+  await ev(nzHistory(selected)+'.click()');
+}
+console.log('NZ immigration-history Edge passed: both exclusion directions and independent foreign history.');
 
 activePointer = alternate;
 await cmd('Page.reload',{ignoreCache:true});

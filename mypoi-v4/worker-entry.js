@@ -281,6 +281,10 @@
             })),
           };
         })};
+      } else if (method === 'arrivalTime') {
+        const [date, time, airport, air] = args;
+        const zone = air.nzCodes.includes(airport) ? air.airports[airport]?.tz : '';
+        result = engine.localInstant(engine.dateParts(date), time, zone).ms ?? null;
       } else if (method === 'email') {
         const [templates, port, carrier, values] = args;
         const record = engine.contacts(templates.contacts)[port + '|' + carrier];

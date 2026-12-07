@@ -55,6 +55,20 @@
       related.some(record => sameAlias(record) && record.refs.length === 1 && record.refs[0] === owner.ref);
   }
 
+  function bookingMononymOwner(doc, book) {
+    if (doc.refs.length || !doc.ownerRef || doc.docType !== 'P' || !doc.docNo ||
+        !doc.issuing || !doc.dob || !doc.nationality || !['F','M'].includes(doc.sex) ||
+        upper(doc.surname) !== 'LNU' || !doc.given) return null;
+
+    const owners=book.passengers.filter(pax=>pax.ref && upper(pax.surname)===upper(doc.given));
+    if (owners.length!==1) return null;
+    const [owner]=owners;
+    if (owner.ref!==doc.ownerRef || !owner.titleOnly || owner.type==='IN') return null;
+    const relevant=book.docs.filter(record=>record.ownerRef===owner.ref ||
+      record.refs.includes(owner.ref) || sameName(record,doc));
+    return relevant.length===1 ? owner : null;
+  }
+
   function parseMessage(segments, year, firstBookingId = 0) {
     const bookings = [];
     let b = newBooking(firstBookingId), currentPax = null, currentFlight = null;
@@ -99,9 +113,17 @@
     }
     finish();
     for (const book of bookings) {
-      // Associate explicitly by reference first, then exact normalised name. Never fuzzy-match identities.
+      const mononymPassports=new Map();
+      // Associate by explicit reference, exact name or the guarded booking-level mononym rule.
       for(const d of book.docs) {
         let candidates=d.refs.length ? book.passengers.filter(p=>d.refs.includes(p.ref)) : book.passengers.filter(p=>sameName(p,d));
+        if(!candidates.length){
+          const owner=bookingMononymOwner(d,book);
+          if(owner){
+            candidates=[owner];
+            mononymPassports.set(owner,d);
+          }
+        }
         if(!d.refs.length && !candidates.length && d.ownerRef) candidates=book.passengers.filter(p=>{
           const given=upper(p.given).replace(/\s/g,''),documentGiven=upper(d.given).replace(/\s/g,'');
           const infant=['MI','FI'].includes(d.sex),passengerInfant=p.type==='IN';
@@ -140,7 +162,10 @@
         )).values().next().value;
         const chosen = passports.length === 1 ? passports[0] : fallback;
         p.details=chosen || {};if(passports.length>1)p.warnings.push('Multiple passport records: enter the correct document details manually.');
-        if(chosen?.surname)p.surname=chosen.surname;if(chosen?.given)p.given=chosen.given;
+        if(chosen && mononymPassports.get(p)!==chosen){
+          if(chosen.surname)p.surname=chosen.surname;
+          if(chosen.given)p.given=chosen.given;
+        }
         p.warnings.push(...(chosen?.warnings || []));
       }
       if(!book.flights.length && headers.length===1) {book.flights=[headers[0]];book.warnings.push('Only the message flight is available; full itinerary is missing.');}

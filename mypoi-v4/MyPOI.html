@@ -138,7 +138,8 @@ animation: redGlowPulse 1.2s ease-in-out infinite;
 #interdictionEmailBox { display:none; }
 #interdictionChoices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:0.6rem; margin-bottom:0.6rem; }
 #interdictionChoices fieldset { min-width:0; margin:0; }
-#emailPortOptions label, #emailPassengerOptions label { display:block; }
+#emailPortOptions label, #emailPassengerOptions label, #auPassengerOptions label { display:block; }
+#auPassengers { min-width:0; margin:0 0 .6rem; }
 .port-ahead { color:#17603d; }
 .port-soon { color:#a11d27; }
 .port-past { color:#4b5058; }
@@ -258,6 +259,10 @@ button:disabled { opacity:.55; cursor:wait; }
 
 <fieldset id="auEmailBox" hidden>
 <legend>AU Request for Information</legend>
+<fieldset id="auPassengers">
+  <legend>Passengers in this booking</legend>
+  <div id="auPassengerOptions"></div>
+</fieldset>
 <div class="email-actions">
   <button type="button" data-au-copy="to">To</button>
   <button type="button" data-au-copy="cc">CC</button>
@@ -735,6 +740,7 @@ function loadRelease() {
     $('tdAlertBox').style.display='none';
     notice('tdAlertStatus','');
     notice('auEmailStatus','');
+    populateEmailPassengerOptions($('auPassengerOptions'),state.book.passengers);
     $('auEmailBox').hidden=false;
     $('auCheck').setAttribute('aria-expanded','true');
   }
@@ -810,7 +816,7 @@ function loadRelease() {
       if(generation!==state.generation)return;state.raw=raw;state.parsed=parsed;
       const passengers=parsed.bookings.flatMap(b=>b.passengers);if(!passengers.length){notice('parseNotice','No supported passenger records found. Check the pasted PNR format.',true);return;}
       for(const p of passengers){const row=document.createElement('label');row.className='radio-item';const radio=document.createElement('input');radio.type='radio';radio.name='passenger';radio.value=p.id;radio.id='pax_'+p.id.replace(':','_');
-        const text=document.createElement('span'),book=parsed.bookings.find(b=>b.passengers.includes(p));text.textContent=p.surname.toUpperCase()+', '+p.given+(passengers.filter(q=>q.surname===p.surname&&q.given===p.given).length>1?' (reference '+(p.ref||p.id)+')':'')+(parsed.bookings.length>1?' — '+(book.locators[0]?.locator||'booking '+(book.id+1)):'');row.append(radio,text);$('passengerList').append(row);
+        const text=document.createElement('span'),book=parsed.bookings.find(b=>b.passengers.includes(p));text.textContent=p.surname.toUpperCase()+', '+p.given+(passengers.filter(q=>q.surname===p.surname&&q.given===p.given).length>1?' (reference '+(p.ref||p.id)+')':'')+(parsed.bookings.length>1?' — '+(book.locator||'booking '+(book.id+1)):'');row.append(radio,text);$('passengerList').append(row);
       }$('passengerBox').style.display='block';$('passengerList').querySelector('input').checked=true;selectPassenger(passengers[0].id);
     }catch(e){notice('parseNotice','Analysis unavailable: '+e.message,true);}finally{$('analyse').disabled=false;}
   }
@@ -893,12 +899,14 @@ function loadRelease() {
   }
   const BILINGUAL_INTERDICTION_PORTS=new Set(['CAN','CKG','CTU','HAK','HGH','HKG','PEK','PVG','SZX','TFU','TPE','TSN']);
 
-  function showEmailPassengerOptions(){
-    const group=$('emailPassengers'),options=$('emailPassengerOptions');
+  function emailPassengerFields(pax){
+    return pax.id===state.pax.id ? snapshot() : state.forms.get(pax.id)||pax.derived.fields;
+  }
+
+  function populateEmailPassengerOptions(options,passengers){
     options.replaceChildren();
-    for(const pax of state.book.passengers){
-      if(pax.id===state.pax.id)continue;
-      const fields=state.forms.get(pax.id)||pax.derived.fields;
+    for(const pax of passengers){
+      const fields=emailPassengerFields(pax);
       const label=document.createElement('label'),input=document.createElement('input');
       input.type='checkbox';
       input.checked=true;
@@ -906,14 +914,23 @@ function loadRelease() {
       label.append(input,' '+oneLine(fields.pdSurname||pax.surname).toUpperCase()+', '+oneLine(fields.pdGiven||pax.given));
       options.append(label);
     }
-    group.hidden=!options.childElementCount;
+  }
+
+  function showEmailPassengerOptions(){
+    const options=$('emailPassengerOptions');
+    populateEmailPassengerOptions(options,state.book.passengers.filter(pax=>pax.id!==state.pax.id));
+    $('emailPassengers').hidden=!options.childElementCount;
+  }
+
+  function checkedEmailPassengerIds(options){
+    return new Set([...$(options).querySelectorAll('input:checked')].map(input=>input.value));
   }
 
   function additionalEmailPassengers(){
     const fieldIds=['pdSurname','pdGiven','pdGender','pdDob','pdNationality','pdPassport','tdPnrNumber'];
-    const chosen=new Set(Array.from($('emailPassengerOptions').querySelectorAll('input:checked'),input=>input.value));
+    const chosen=checkedEmailPassengerIds('emailPassengerOptions');
     return state.book.passengers.filter(pax=>pax.id!==state.pax.id&&chosen.has(pax.id)).map(pax=>{
-      const fields=state.forms.get(pax.id)||pax.derived.fields;
+      const fields=emailPassengerFields(pax);
       const values=fieldIds.map(id=>oneLine(fields[id]));
       values[0]=values[0].toUpperCase();
       return values;
@@ -994,6 +1011,9 @@ function loadRelease() {
       if(stillCurrent())notice('auEmailStatus',ok?'Copied '+{to:'To',cc:'CC',subject:'Subject'}[key]:'Copy failed',!ok);
       return;
     }
+    const chosen=checkedEmailPassengerIds('auPassengerOptions');
+    const passengers=state.book.passengers.filter(pax=>chosen.has(pax.id));
+    if(!passengers.length){notice('auEmailStatus','Select at least one passenger.',true);return;}
     let arrival;
     try {
       const {engine}=await loadRelease();
@@ -1007,16 +1027,29 @@ function loadRelease() {
     const minutes=Number.isFinite(arrival)?Math.ceil((arrival-Date.now())/60000):null;
     const remaining=minutes===null?'Unable to determine':minutes<=0?'Scheduled arrival time has passed':
       Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min';
-    const pax=emailValues();
-    const rows=[
-      ['Surname',pax.surname],['Forenames',pax.given],['Gender',pax.gender],['Date of birth',pax.dob],
-      ['Nationality',pax.nat],['Passport #',pax.passNo],['Flight number',pax.flightNo],
-      ['Journey status','Pre-arrival'],['Time until arrival in NZ',remaining],
-    ].map(([label,text])=>[label,oneLine(text)]);
-    const {intro,purpose}=auEmail;
-    const plain=['Greetings,',intro,plainEmailRows(rows),purpose].join('\n\n');
+    const flight=value('tdFlightNumber').toUpperCase();
+    const groups=passengers.map(pax=>{
+      const fields=emailPassengerFields(pax);
+      return [
+        ['Surname',fields.pdSurname?.toUpperCase()],['Forenames',fields.pdGiven],['Gender',fields.pdGender],
+        ['Date of birth',fields.pdDob],['Nationality',fields.pdNationality],['Passport #',fields.pdPassport],
+        ['Flight number',flight],['Journey status','Pre-arrival'],['Time until arrival in NZ',remaining],
+      ].map(([label,text])=>[label,oneLine(text)]);
+    });
+    let {intro,purpose}=auEmail;
+    const multiple=groups.length>1;
+    if(multiple){
+      intro=intro.replace('the below mentioned passenger holds','the passengers listed below hold')
+        .replace('held with you','you hold about them');
+      purpose=purpose.replace('the passenger is','the passengers are').replace('the passenger has held','they have held');
+    }
+    const plainGroups=groups.map((rows,index)=>
+      (multiple?'Passenger '+(index+1)+'\n':'')+plainEmailRows(rows));
+    const richGroups=groups.map((rows,index)=>
+      (multiple?emailParagraph('Passenger '+(index+1)):'')+emailTable(rows));
+    const plain=['Greetings,',intro,...plainGroups,purpose].join('\n\n');
     const rich='<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">'+
-      [emailParagraph('Greetings,'),emailParagraph(intro),emailTable(rows),emailParagraph(purpose)].join(emailParagraph(''))+'</div>';
+      [emailParagraph('Greetings,'),emailParagraph(intro),...richGroups,emailParagraph(purpose)].join(emailParagraph(''))+'</div>';
     const ok=await copyFormattedEmail(plain,rich);
     if(stillCurrent())notice('auEmailStatus',ok?'Copied e-mail body':'This browser could not copy the formatted e-mail body.',!ok);
   }
@@ -1042,6 +1075,10 @@ function loadRelease() {
   document.querySelectorAll('[name="tdAloInvolved"]').forEach(el=>el.addEventListener('change',()=>{invalidateCopy();indicators();}));
   $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);$('tdAlert').addEventListener('click',copyTDAlert);
   $('auCheck').addEventListener('click',prepareAuEmail);
+  $('auPassengerOptions').addEventListener('change',()=>{
+    auCopyRequest++;
+    notice('auEmailStatus','');
+  });
   document.querySelectorAll('[data-au-copy]').forEach(button=>button.addEventListener('click',()=>copyAuEmail(button.dataset.auCopy)));
   $('offshoreChecklist').addEventListener('change',updateOffshoreChecklist);
   for(const [id,key] of [['copyToBtn','to'],['copyCcBtn','cc'],['copySubjectBtn','subject'],['copyBodyBtn','body']])$(id).addEventListener('click',()=>copyEmail(key));

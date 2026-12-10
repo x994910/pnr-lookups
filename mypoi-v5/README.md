@@ -1,5 +1,15 @@
 # MyPOI v5
 
+## Open RI and import into MyPOI
+
+Extract the branch ZIP and keep the inner folder named `mypoi-v5` intact.
+Open `mypoi-v5/RI.html`, analyse a fictional PNR for testing, select a passenger,
+and click **Proceed to POI**. RI opens the matching `MyPOI.html` and confirms
+delivery once the populated form is ready. **Show imported PNR** reveals the
+original text. Each window can then be edited independently. For direct entry,
+open `mypoi-v5/MyPOI.html`.
+
+
 Use `mypoi-v5/MyPOI.html` for v5. Keep it separate from v4 and the BM edition. The HTML follows `mypoi-v5/mypoi-v5/engine-latest.json` in the GitHub repository. The manifest pins a Git commit and SHA-384 digests for the versioned engine, worker entry point, lookups and templates. All MyPOI release downloads use `mypoi-v5/` within that commit. The HTML keeps one release for each open page and reports missing or invalid downloads. Close and reopen it to pick up a pointer change.
 
 Maintain the form and officer interactions in `MyPOI.html`. Maintain the loader in `release-loader.js`, generic parsing in `engine/`, and existing v5 analysis and factual checks in `worker-entry.js`. The worker runs without network, page DOM or clipboard access. See `RULES.md` for inherited parser behavior and reference-data provenance.

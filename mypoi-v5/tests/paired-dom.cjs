@@ -46,17 +46,24 @@ function createPage(name, url, configure) {
   return page;
 }
 async function run(base) {
-  const ri = createPage('RI.html',base+'RI.html');
+  const ri = createPage('RI.html',base+'RI.html', win => {
+    const timeout = win.setTimeout.bind(win);
+    win.setTimeout = (fn,ms,...args) => timeout(fn, ms === 8000 ? 100 : ms, ...args);
+  });
   const get = (win,id) => win.document.getElementById(id);
   const choice = (win,value) => win.document.querySelector('input[type=checkbox][value="'+value+'"]');
-  let poi, mismatch=false;
+  let poi, mismatch=false, invalidPassenger=false;
   ri.open = (url,target,features) => {
     assert.equal(target,'_blank');
     assert.match(features,/popup=yes.*left=/);
-    assert.equal(new URL(url).pathname,'/MyPOI.html');
+    assert.equal(new URL(url).pathname,'/mypoi-v5/MyPOI.html');
     poi = createPage('MyPOI.html',url, child=>{
       child.opener = {postMessage(data,origin,ports) {
         assert.equal(origin,base.startsWith('file:')?'*':ri.location.origin);
+        if (invalidPassenger) {
+          const post = ports[0].postMessage.bind(ports[0]);
+          ports[0].postMessage = payload => post(payload.kind === 'import' ? {...payload,id:'unknown'} : payload);
+        }
         setImmediate(()=>ri.dispatchEvent(new ri.MessageEvent('message',{data,ports,source:child,origin:ri.location.origin})));
       }};
       if (mismatch) {
@@ -78,7 +85,7 @@ async function run(base) {
   choice(ri,'45').click();
   const pair=async()=>{
     get(ri,'proceed').click();
-    await until(()=>get(poi,'pairStatus').textContent==='Paired with RI.','pairing');
+    await until(()=>get(ri,'popupNotice').textContent==='Imported into MyPOI v5.','pairing');
   };
   await pair();
   assert.equal(get(poi,'raw').value,sample);
@@ -89,45 +96,57 @@ async function run(base) {
       [input.checked,input.disabled,input.parentElement.hasAttribute('data-prefilled')]);
   }
   assert.equal(get(ri,'count').textContent,get(poi,'offshoreCount').textContent);
+  assert.ok(get(poi,'raw').hidden);
+  assert.equal(poi.document.activeElement.id,'personalBox');
+  get(poi,'showRaw').click();
+  assert.ok(!get(poi,'raw').hidden);
+  get(poi,'showRaw').click();
   choice(poi,auto.value).click();
-  await until(()=>auto.checked,'manual recheck of cleared prefill');
-  assert.equal(auto.parentElement.hasAttribute('data-manual'),true);
-  await until(()=>!get(poi,'offshoreChecklist').disabled,'acknowledged recheck');
-  choice(poi,'45').click();
-  await until(()=>!choice(ri,'45').checked,'POI update');
-  await until(()=>!choice(poi,'6').disabled,'exclusion released');
-  choice(ri,'6').click();
-  await until(()=>choice(poi,'6').checked,'RI update');
-  // Concurrent edits based on the old revision must not overwrite the newer RI choice.
-  choice(poi,'48').click();
-  choice(ri,'6').click();
-  await until(()=>get(poi,'pairStatus').textContent.includes('changed first'),'stale edit');
-  assert.equal(choice(ri,'48').checked,false);
-  poi.document.querySelector('input[name=passenger]').click();
-  await until(()=>get(ri,'popupNotice').textContent.includes('Pairing ended'),'passenger mismatch');
+  choice(ri,'45').click();
+  await delay(30);
+  assert.ok(!auto.checked);
+  assert.ok(choice(poi,'45').checked);
+  assert.ok(!choice(poi,auto.value).parentElement.hasAttribute('data-prefilled'));
   poi.close();
-  await pair();
-  raw.value='replacement'; raw.dispatchEvent(new ri.Event('input'));
-  await until(()=>get(poi,'pairStatus').textContent.includes('Pairing ended'),'new paste');
-  poi.close();
-  raw.value=sample; get(ri,'analyse').click();
-  await until(()=>passenger.options.length===2,'reparse');
-  await pair();
-  poi.closed=true;
-  await until(()=>get(ri,'popupNotice').textContent.includes('closed'),'peer closure');
-  poi.close();
-  mismatch=true;
-  get(ri,'proceed').click();
-  await until(()=>get(ri,'popupNotice').textContent.includes('ended') || get(ri,'popupNotice').textContent.includes('differ'),'release mismatch');
-  poi.close();
-  ri.open=()=>null; get(ri,'proceed').click();
-  assert.match(get(ri,'popupNotice').textContent,/blocked/);
+  const error = 'MyPOI v5 didn’t import the data. Open RI from the extracted v5 folder with its matching MyPOI file.';
+  for (const mode of ['release','passenger','legacy','missing','blocked']) {
+    mismatch = mode==='release';
+    invalidPassenger = mode==='passenger';
+    if (mode==='legacy' || mode==='missing') ri.open=()=>({closed:false});
+    if (mode==='blocked') ri.open=()=>null;
+    get(ri,'proceed').click();
+    await until(()=>get(ri,'popupNotice').textContent===error,mode);
+    if (mismatch || invalidPassenger) {
+      await until(()=>get(poi,'importStatus').textContent===error,mode+' recipient failure');
+      assert.equal(get(poi,'raw').value,'');
+      poi.close();
+    }
+  }
   ri.close();
   const direct=createPage('MyPOI.html',base+'MyPOI.html');
+  assert.equal(get(direct,'raw').rows,1);
+  assert.equal(get(direct,'raw').placeholder,'Copy and paste PNR here');
+  assert.equal(get(direct,'analyse').textContent,'—');
+  assert.equal(direct.getComputedStyle(get(direct,'raw')).height,'2.2rem');
+  get(direct,'raw').focus();
+  assert.equal(direct.document.activeElement,get(direct,'raw'));
+  const focusedRule=[...direct.document.styleSheets[0].cssRules].find(rule => rule.selectorText?.startsWith('#raw:focus'));
+  assert.equal(focusedRule.style.height,'12rem');
   get(direct,'raw').value=sample;get(direct,'analyse').click();
   await until(()=>direct.document.querySelector('input[name=passenger]:checked'),'direct parse');
-  assert.equal(get(direct,'pairStatus').textContent,'');
+  assert.equal(get(direct,'importStatus').textContent,'');
+  assert.ok(!get(direct,'raw').hidden && get(direct,'showRaw').hidden);
   direct.close();
+  const downloads=createPage('RI.html','file:///Downloads/RI.html');
+  let opened=false;
+  downloads.open=()=>{opened=true;return null;};
+  get(downloads,'raw').value=sample;
+  get(downloads,'analyse').click();
+  await until(()=>get(downloads,'passenger').options.length===2,'Downloads parse');
+  get(downloads,'proceed').click();
+  assert.equal(opened,false);
+  assert.equal(get(downloads,'popupNotice').textContent,error);
+  downloads.close();
 }
-(async()=>{for(const base of ['file:///','https://fixture.invalid/']) await run(base);
- console.log('Paired DOM checks passed for file and served origins.');})().catch(e=>{console.error(e.message);process.exit(1);});
+(async()=>{for(const base of ['file:///mypoi-v5/','https://fixture.invalid/mypoi-v5/']) await run(base);
+ console.log('One-time import DOM checks passed for file and served origins.');})().catch(e=>{console.error(e.message);process.exit(1);});

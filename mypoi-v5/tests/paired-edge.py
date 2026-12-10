@@ -47,44 +47,28 @@ def run(browser, directory, embedded):
     with page.expect_popup() as opening:
         ri.locator("#proceed").click()
     poi = opening.value
-    expect(poi.locator("#pairStatus")).to_have_text("Paired with RI.")
+    expect(poi.locator("#importStatus")).to_have_text("Imported from RI.")
     expect(poi.locator("#raw")).to_have_value(raw)
     expect(poi.locator("#passengerList input").nth(1)).to_be_checked()
     expect(poi.locator("#offshoreCount")).to_have_text(ri.locator("#count").inner_text())
     def snapshot(inputs):
         return inputs.evaluate_all("""xs=>Object.fromEntries(xs.map(x=>[x.value,[x.checked,x.disabled,x.parentElement.hasAttribute('data-prefilled')]]))""")
     assert snapshot(checks) == snapshot(poi.locator("#offshoreChecklist input"))
+    expect(ri.locator("#popupNotice")).to_have_text("Imported into MyPOI v5.")
+    expect(poi.locator("#raw")).to_be_hidden()
+    expect(poi.locator("#personalBox")).to_be_focused()
+    poi.locator("#showRaw").click()
+    expect(poi.locator("#raw")).to_be_visible()
     poi.locator('#offshoreChecklist input[value="45"]').uncheck()
-    expect(bag).not_to_be_checked()
-    expect(ri.locator('input[value="6"]')).to_be_enabled()
-    ri.locator('input[value="6"]').check()
-    expect(poi.locator('#offshoreChecklist input[value="6"]')).to_be_checked()
-    poi.locator("#passengerList input").first.click()
-    expect(ri.locator("#popupNotice")).to_contain_text("Pairing ended")
-    expect(poi.locator('#offshoreChecklist input[value="6"]')).not_to_be_checked()
-    with page.expect_popup() as reopening:
-        ri.locator("#proceed").click()
-    peer = reopening.value
-    expect(peer.locator("#pairStatus")).to_have_text("Paired with RI.")
-    ri.locator("#raw").fill("fictional replacement")
-    expect(peer.locator("#pairStatus")).to_contain_text("Pairing ended")
-    ri.locator("#raw").fill(raw)
-    ri.locator("#analyse").click()
-    expect(ri.locator("#passenger")).to_be_visible()
-    with page.expect_popup() as reopening:
-        ri.locator("#proceed").click()
-    peer = reopening.value
-    expect(peer.locator("#pairStatus")).to_have_text("Paired with RI.")
-    peer.close()
-    expect(ri.locator("#popupNotice")).to_contain_text("closed")
-    ri.locator("#proceed").evaluate("el => el.ownerDocument.defaultView.open = () => null")
-    ri.locator("#proceed").click()
-    expect(ri.locator("#popupNotice")).to_contain_text("blocked")
+    expect(bag).to_be_checked()
+    ri.locator('input[value="48"]').check()
+    expect(poi.locator('#offshoreChecklist input[value="48"]')).not_to_be_checked()
     context.close()
 
 
 with tempfile.TemporaryDirectory() as scratch, sync_playwright() as driver:
-    directory = Path(scratch)
+    directory = Path(scratch) / "mypoi-v5"
+    directory.mkdir()
     for name in ["RI.html", "MyPOI.html"]:
         copyfile(ROOT / name, directory / name)
     (directory / "launcher.html").write_text('<iframe src="RI.html" width="460" height="800"></iframe>')

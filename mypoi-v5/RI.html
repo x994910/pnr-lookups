@@ -402,10 +402,6 @@ function proceedToPoi() {
     $('popupNotice').textContent = 'Analyse and select a passenger first.';
     return;
   }
-  if (!url.pathname.endsWith('/mypoi-v5/MyPOI.html')) {
-    $('popupNotice').textContent = importError;
-    return;
-  }
   const session = crypto.randomUUID();
   url.hash = 'ri-import-v5=' + session;
   const win = window.open(url.href, '_blank', 'popup=yes,width=' + width + ',height=' + height + ',left=' + left + ',top=' + top);

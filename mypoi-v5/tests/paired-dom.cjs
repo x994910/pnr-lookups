@@ -56,7 +56,7 @@ async function run(base) {
   ri.open = (url,target,features) => {
     assert.equal(target,'_blank');
     assert.match(features,/popup=yes.*left=/);
-    assert.equal(new URL(url).pathname,'/mypoi-v5/MyPOI.html');
+    assert.equal(new URL(url).pathname,new URL('MyPOI.html',base).pathname);
     poi = createPage('MyPOI.html',url, child=>{
       child.opener = {postMessage(data,origin,ports) {
         assert.equal(origin,base.startsWith('file:')?'*':ri.location.origin);
@@ -137,16 +137,7 @@ async function run(base) {
   assert.equal(get(direct,'importStatus').textContent,'');
   assert.ok(!get(direct,'raw').hidden && get(direct,'showRaw').hidden);
   direct.close();
-  const downloads=createPage('RI.html','file:///Downloads/RI.html');
-  let opened=false;
-  downloads.open=()=>{opened=true;return null;};
-  get(downloads,'raw').value=sample;
-  get(downloads,'analyse').click();
-  await until(()=>get(downloads,'passenger').options.length===2,'Downloads parse');
-  get(downloads,'proceed').click();
-  assert.equal(opened,false);
-  assert.equal(get(downloads,'popupNotice').textContent,error);
-  downloads.close();
+
 }
-(async()=>{for(const base of ['file:///mypoi-v5/','https://fixture.invalid/mypoi-v5/']) await run(base);
+(async()=>{for(const base of ['file:///C:/Downloads/New%20folder%20(3)/','file:///mypoi-v5/','https://fixture.invalid/mypoi-v5/']) await run(base);
  console.log('One-time import DOM checks passed for file and served origins.');})().catch(e=>{console.error(e.message);process.exit(1);});

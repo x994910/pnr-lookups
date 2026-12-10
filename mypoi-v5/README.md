@@ -2,7 +2,7 @@
 
 ## Open RI and import into MyPOI
 
-Extract the branch ZIP and keep the inner folder named `mypoi-v5` intact.
+Extract the branch ZIP. Keep the matching RI.html and MyPOI.html together in any folder.
 Open `mypoi-v5/RI.html`, analyse a fictional PNR for testing, select a passenger,
 and click **Proceed to POI**. RI opens the matching `MyPOI.html` and confirms
 delivery once the populated form is ready. **Show imported PNR** reveals the

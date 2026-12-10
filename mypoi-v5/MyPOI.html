@@ -190,6 +190,7 @@ button:disabled { opacity:.55; cursor:wait; }
 <fieldset>
 <legend>PNR Push Data</legend>
   <small id="engineStatus" role="status" aria-live="polite" style="display:block;margin-bottom:.4rem"></small>
+<div id="pairStatus" role="status"></div>
 <textarea id="raw" placeholder="Paste PNR Push Data here, then press enter."></textarea>
 
 <div class="action-bar">
@@ -450,6 +451,7 @@ button:disabled { opacity:.55; cursor:wait; }
   <span>Offshore Risk Indicators</span>
   <span class="offshore-legend">Auto-populated from PNR Push Data</span>
 </span></legend>
+<p id="offshoreCount"></p>
 <div class="offshore-grid">
   <label class="offshore-option"><input type="checkbox" value="7"> Age - Higher risk (20-45)</label>
   <label class="offshore-option"><input type="checkbox" value="45"> Baggage - Excessive</label>
@@ -677,6 +679,68 @@ function loadRelease() {
   const offshoreConflicts = {"always":[["45","6"],["61","81"],["14","4"],["3","13"],["3","60"]],"singleTicket":[["2","77"]],"singlePassport":[["72","76"],["72","28"],["76","28"]]};
   let offshoreRevision = 0;
 
+  let pairing = null;
+  function endPair(message = 'Pairing ended. Reconnect from RI to synchronise changes.') {
+    if (!pairing) return;
+    pairing.port.postMessage({kind:'end',session:pairing.session,id:pairing.id});
+    pairing.port.close();
+    clearInterval(pairing.timer);
+    pairing = null;
+    $('offshoreChecklist').disabled = false;
+    $('pairStatus').textContent = message;
+  }
+  function startPair() {
+    const match = /^#ri-v5=([0-9a-f-]{36})$/.exec(location.hash);
+    if (!match) return;
+    if (!window.opener) { $('pairStatus').textContent = 'Pairing unavailable. Open from RI again.'; return; }
+    const session = match[1], channel = new MessageChannel(), peer = window.opener;
+    const link = {session,port:channel.port1,seq:0};
+    pairing = link;
+    $('pairStatus').textContent = 'Connecting to RI…';
+    const started = Date.now();
+    link.timer = setInterval(() => {
+      if (peer.closed || (!link.seq && Date.now() - started > 60000)) endPair('RI closed or pairing timed out.');
+    }, 500);
+    link.port.onmessageerror = () => endPair();
+    link.port.onmessage = async ({data}) => {
+      if (pairing !== link) return;
+      if (data?.session !== session || data.kind === 'end') return endPair();
+      if (data.kind === 'init' && !link.id && typeof data.id === 'string' && typeof data.raw === 'string') {
+        link.id = data.id;
+        link.raw = data.raw;
+        $('raw').value = data.raw;
+        const pending = analyse(true);
+        const generation = state.generation;
+        await pending;
+        if (pairing !== link) return;
+        const radio = [...$('passengerList').querySelectorAll('input')].find(item => item.value === link.id);
+        if (!radio || generation !== state.generation || !isCurrent() || state.raw !== link.raw) return endPair();
+        radio.checked = true;
+        selectPassenger(link.id);
+        $('offshoreChecklist').disabled = true;
+        link.port.postMessage({kind:'ready',session,id:link.id});
+      } else if (data.kind === 'state' && data.id === link.id && isCurrent() &&
+          state.raw === link.raw && state.pax.id === link.id && Number.isSafeInteger(data.seq) &&
+          data.seq > link.seq && Array.isArray(data.selected) && data.selected.length <= offshoreOptions.length) {
+        const selected = new Map();
+        for (const entry of data.selected) {
+          if (!Array.isArray(entry) || entry.length !== 2 || !offshoreOptions.some(i => i.value === entry[0]) ||
+              selected.has(entry[0]) || !['prefilled','manual'].includes(entry[1])) return endPair();
+          selected.set(...entry);
+        }
+        link.seq = data.seq;
+        offshoreRecords.get(link.id).selected = selected;
+        renderOffshoreChecklist();
+        $('offshoreChecklist').disabled = false;
+        $('pairStatus').textContent = data.note || 'Paired with RI.';
+      } else endPair();
+    };
+    peer.postMessage({kind:'mypoi-v5-connect',session}, location.protocol === 'file:' ? '*' : location.origin, [channel.port2]);
+    loadRelease().then(release => {
+      if (pairing === link) link.port.postMessage({kind:'hello',session,release:JSON.stringify(release.manifest)});
+    }).catch(() => endPair('Pairing ended. The v5 release could not load.'));
+  }
+  window.addEventListener('pagehide', () => endPair());
   function renderOffshoreChecklist() {
     const record = offshoreRecords.get(state.pax?.id);
     $('offshoreChecklist').hidden = !record;
@@ -695,11 +759,21 @@ function loadRelease() {
       input.parentElement.toggleAttribute('data-prefilled', selection === 'prefilled');
       input.disabled = disabled.has(input.value);
     }
+    const checked = offshoreOptions.filter(input => input.checked && !input.disabled);
+    const auto = checked.filter(input => record.selected.get(input.value) === 'prefilled').length;
+    $('offshoreCount').textContent = 'Selected indicators: ' + checked.length + ' (' + (checked.length-auto) + ' manual, ' + auto + ' auto-filled)';
   }
 
   function updateOffshoreChecklist({target}) {
     const record = offshoreRecords.get(state.pax?.id);
     if (!record || !isCurrent() || !offshoreOptions.includes(target) || target.disabled) return;
+    if (pairing) {
+      if (!pairing.seq || state.raw !== pairing.raw || state.pax.id !== pairing.id) return endPair();
+      pairing.port.postMessage({kind:'edit',session:pairing.session,id:pairing.id,seq:pairing.seq,value:target.value,checked:target.checked});
+      renderOffshoreChecklist();
+      $('offshoreChecklist').disabled = true;
+      return;
+    }
     if (target.checked) record.selected.set(target.value, 'manual');
     else record.selected.delete(target.value);
     renderOffshoreChecklist();
@@ -809,7 +883,7 @@ function loadRelease() {
     }
     renderOffshoreChecklist();
   }
-  async function analyse(){resetAnalysis();const generation=state.generation,raw=$('raw').value;if(!raw.trim())return;$('analyse').disabled=true;
+  async function analyse(fromPeer=false){if(fromPeer!==true)endPair();resetAnalysis();const generation=state.generation,raw=$('raw').value;if(!raw.trim())return;$('analyse').disabled=true;
     try{const release=await loadRelease();if(generation!==state.generation)return;
       const {nat,air}=state.lookups;
       const parsed=await release.engine.call('analyse',raw,{nat,air,ports:state.ports});
@@ -826,7 +900,7 @@ function loadRelease() {
   const oneLine=s=>String(s||'').replace(/[\r\n\t]+/g,' ').trim();
   const fingerprint=()=>JSON.stringify([state.generation,snapshot()]);
   function isCurrent(){return !!state.pax&&$('raw').value===state.raw;}
-  async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint(),revision=offshoreRevision;$('poi').disabled=true;
+  async function copyPOI(){if(!isCurrent() || (pairing && (!pairing.seq || $('offshoreChecklist').disabled)))return;const stamp=fingerprint(),revision=offshoreRevision;$('poi').disabled=true;
     try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||revision!==offshoreRevision||!isCurrent())throw Error('Details changed; copy again.');
       const legacy=FORM_IDS.map(id=>oneLine(getField(id))).join('\n')+'\n'+state.raw.replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n---NEXT---\n'+notes;
       const checklist=offshoreTransfer();
@@ -1070,7 +1144,7 @@ function loadRelease() {
   }
   $('tdOfficer').addEventListener('input',()=>{clearTimeout(officerTimer);officerTimer=setTimeout(async()=>{try{const names=await officers(),q=value('tdOfficer').toLowerCase();$('officerList').replaceChildren();for(const n of names.filter(n=>n.toLowerCase().includes(q)).slice(0,50))$('officerList').append(new Option(n,n));}catch(e){$('tdOfficer').title='Officer lookup unavailable; type the name manually.';}},200);});
   $('analyse').addEventListener('click',analyse);$('raw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!$('analyse').disabled)analyse();}});
-  $('raw').addEventListener('input',resetAnalysis);$('passengerList').addEventListener('change',e=>{if(e.target.name==='passenger')selectPassenger(e.target.value);});
+  $('raw').addEventListener('input',()=>{endPair();resetAnalysis();});$('passengerList').addEventListener('change',e=>{if(e.target.name==='passenger'){if(pairing && pairing.id!==e.target.value)endPair();selectPassenger(e.target.value);}});
   for(const id of FORM_IDS.filter(id=>id!=='tdAloInvolved')){const el=$(id);const changed=()=>{if(id==='pdInterdiction'||id==='tdFlightNumber')selectedEmailLeg=null;invalidateCopy();indicators();};el.addEventListener('input',changed);el.addEventListener('change',changed);}
   document.querySelectorAll('[name="tdAloInvolved"]').forEach(el=>el.addEventListener('change',()=>{invalidateCopy();indicators();}));
   $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);$('tdAlert').addEventListener('click',copyTDAlert);
@@ -1086,7 +1160,7 @@ function loadRelease() {
   for(const id of ['poi','interdiction','tdAlert']){const el=$(id);el.addEventListener('mouseenter',()=>el.classList.add('tip-on'));el.addEventListener('mouseleave',()=>el.classList.remove('tip-on'));el.addEventListener('mousemove',e=>{el.style.setProperty('--tip-x',e.offsetX+'px');el.style.setProperty('--tip-y',e.offsetY+'px');});}
   // Label existing fields for assistive technology without altering their visual layout.
   document.querySelectorAll('.field').forEach((field,i)=>{const label=field.querySelector('.label');if(!label)return;label.id='field_label_'+i;field.querySelectorAll('input,select').forEach(el=>el.setAttribute('aria-labelledby',label.id));});
-  indicators();loadRelease().catch(()=>{});loadPorts();
+  startPair();indicators();loadRelease().catch(()=>{});loadPorts();
 })();
 
 </script>

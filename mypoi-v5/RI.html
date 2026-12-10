@@ -308,6 +308,7 @@ function render() {
     (record ? ' (' + manual + ' manual, ' + automatic + ' auto-filled)' : '');
 }
 function reset() {
+  disconnect();
   state.revision++;
   state.records.clear();
   state.current = null;
@@ -319,6 +320,7 @@ function reset() {
   render();
 }
 function selectPassenger() {
+  if (pair && pair.id !== $('passenger').value) disconnect();
   state.current = state.records.get($('passenger').value) || null;
   $('parseNotice').textContent = state.current?.pax.derived.warnings.filter(warning => warning !== 'Airport names are unavailable; airport codes are shown.').join('\n') || '';
   render();
@@ -356,6 +358,54 @@ async function analyse() {
     if (rev === state.revision) $('analyse').disabled = false;
   }
 }
+let pair = null;
+const pairedStatus = text => { $('popupNotice').textContent = text; };
+function disconnect(message = 'Pairing ended. Proceed again to pair this passenger.') {
+  if (!pair) return;
+  clearInterval(pair.timer);
+  pair.port?.postMessage({kind:'end', session:pair.session, id:pair.id});
+  pair.port?.close();
+  pair = null;
+  pairedStatus(message);
+}
+function publish(note = '') {
+  if (!pair?.ready) return;
+  pair.port.postMessage({kind:'state', session:pair.session, id:pair.id,
+    seq:++pair.seq, selected:[...state.current.selected], note});
+}
+window.addEventListener('message', event => {
+  const link = pair;
+  const localFile = location.protocol === 'file:' && ['null', 'file://'].includes(event.origin);
+  if (!link || link.port || event.source !== link.win || (!localFile && event.origin !== location.origin) ||
+      event.data?.kind !== 'mypoi-v5-connect' || event.data.session !== link.session ||
+      event.ports.length !== 1) return;
+  link.port = event.ports[0];
+  link.port.onmessage = ({data}) => {
+    if (pair !== link) return;
+    if (data?.session !== link.session || (data.kind !== 'hello' && data.id !== link.id) ||
+        state.current?.pax.id !== link.id || state.raw !== link.raw || $('raw').value !== link.raw)
+      return disconnect();
+    if (data.kind === 'hello' && !link.sent) {
+      if (data.release !== JSON.stringify(activeRelease.manifest)) return disconnect('Pairing ended. The v5 releases differ.');
+      link.sent = true;
+      link.port.postMessage({kind:'init',session:link.session,id:link.id,raw:link.raw});
+    } else if (data.kind === 'ready' && link.sent && !link.ready) {
+      link.ready = true;
+      pairedStatus('Paired with MyPOI.');
+      publish();
+    } else if (data.kind === 'edit' && link.ready && typeof data.checked === 'boolean') {
+      const input = checkboxes.find(item => item.value === data.value);
+      if (!input) return disconnect();
+      if (data.seq !== link.seq || input.disabled) return publish('RI changed first. Review the checklist and retry your edit.');
+      if (data.checked) state.current.selected.set(input.value, 'manual');
+      else state.current.selected.delete(input.value);
+      render();
+      publish();
+    } else disconnect();
+  };
+  link.port.onmessageerror = () => disconnect();
+});
+window.addEventListener('pagehide', () => disconnect());
 function proceedToPoi() {
   const availWidth = screen.availWidth || 1280, availHeight = screen.availHeight || 800;
   const width = Math.min(1000, Math.round(availWidth * 0.61));
@@ -363,25 +413,29 @@ function proceedToPoi() {
   const left = Number.isFinite(screen.availLeft) ? screen.availLeft + 12 : 12;
   const top = Number.isFinite(screen.availTop) ? screen.availTop + 12 : 12;
   const url = new URL('MyPOI.html', document.baseURI);
-  const win = window.open('about:blank', '_blank', 'popup=yes,width=' + width + ',height=' + height + ',left=' + left + ',top=' + top);
+  disconnect();
+  if (!state.current || state.raw !== $('raw').value) return pairedStatus('Analyse and select a passenger first.');
+  const session = crypto.randomUUID();
+  url.hash = 'ri-v5=' + session;
+  const win = window.open(url.href, '_blank', 'popup=yes,width=' + width + ',height=' + height + ',left=' + left + ',top=' + top);
   if (!win) {
     $('popupNotice').textContent = 'The browser blocked the MyPOI window. Allow pop-ups for this panel and try again.';
     return;
   }
-  try {
-    win.opener = null;
-    win.location.replace(url.href);
-    $('popupNotice').textContent = '';
-  } catch {
-    win.close();
-    $('popupNotice').textContent = 'Could not open the v5 MyPOI window.';
-  }
+  const link = {session, win, raw:state.raw, id:state.current.pax.id, seq:0};
+  pair = link;
+  pairedStatus('Connecting to MyPOI…');
+  const started = Date.now();
+  link.timer = setInterval(() => {
+    if (win.closed || (!link.ready && Date.now() - started > 60000)) disconnect('MyPOI closed or pairing timed out. Proceed again to reconnect.');
+  }, 500);
 }
 for (const list of checklists) list.addEventListener('change', ({target}) => {
   if (!state.current || state.raw !== $('raw').value || !checkboxes.includes(target) || target.disabled) return;
   if (target.checked) state.current.selected.set(target.value, 'manual');
   else state.current.selected.delete(target.value);
   render();
+  publish();
 });
 $('raw').addEventListener('input', reset);
 $('raw').addEventListener('paste', () => setTimeout(() => {

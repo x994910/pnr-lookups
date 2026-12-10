@@ -1,5 +1,5 @@
 const RELEASE_ROOT = 'https://raw.githubusercontent.com/x994910/pnr-lookups/';
-const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v5/mypoi-v5/engine-latest.json';
+const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v5/mypoi-v5/review-latest.json';
 const LOADER_VERSION = 1;
 const ENGINE_API = 1;
 const ASSETS = ['worker-entry.js','nationalities.json','airports.json','profile-codes.txt','poi-notes.txt',

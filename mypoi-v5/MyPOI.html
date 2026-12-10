@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta name="application-version" content="v5-review.4-public">
 <title>MyPOI</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>
@@ -188,9 +189,37 @@ button:disabled { opacity:.55; cursor:wait; }
 .pnr-entry { display:flex; gap:.5rem; align-items:flex-start; }
 #analyse { flex:none; width:2.2rem; height:2.2rem; padding:0; border:1px solid #aabccc; border-radius:.35rem; background:#f4f8fb; cursor:pointer; }
 #raw { min-height:2.2rem; height:2.2rem; padding:.42rem .65rem; font:inherit; resize:vertical; }
-#raw:focus, #showRaw[aria-expanded="true"]:not([hidden]) ~ .pnr-entry #raw { height:12rem; }
+
 .pnr-panel .action-bar:has(#poi:not([style*="inline-block"])) { margin-top:0; }
-#raw[hidden], #analyse[hidden], #showRaw[hidden] { display:none; }
+#raw[hidden], #analyse[hidden] { display:none; }
+html{font-size:clamp(.85rem,1.2vw,1rem)}
+body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:#e8f4ff; color:#152c47}
+fieldset{border:1px solid #a5cafa; border-radius:12px; background:#fbfdff}
+textarea,select,input[type=text]{border:1px solid #a5cafa; border-radius:8px; background:#f8fbff; color:#152c47}
+#raw{box-sizing:border-box; height:2.65rem; min-height:2.65rem; max-height:2.65rem; resize:none; margin:0; padding:.6rem .7rem; font:13px/1.35 ui-monospace,monospace}
+.offshore-grid{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.15rem .3rem}
+.indicator-group h3{font-size:.8rem; margin:.35rem 0 .15rem}
+.offshore-option{position:relative; display:block; padding:.16rem .3rem; font-size:.8rem; line-height:1.25; border-radius:6px; cursor:pointer}
+.offshore-option input{position:absolute; width:1px; height:1px; opacity:0}
+.offshore-option:has(:checked){background:#d9e9fb; color:#a11919}
+.offshore-option[data-prefilled]{color:#426316}
+.offshore-option:has(:disabled){background:#eee; color:#666}
+.offshore-option:has(:focus-visible){outline:2px solid #245992}
+summary{cursor:pointer; font-weight:700}
+#analyse{display:none}
+#raw{width:100%}
+.pnr-entry{display:block}
+#poi,#interdiction,#tdAlert{width:auto; padding:.4rem .8rem}
+#offshoreChecklist{margin:.5rem 0}
+@media(max-width:760px){.offshore-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.pnr-entry{display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:.65rem}
+#riskGauge{display:grid; place-items:center; width:3.1rem; height:2.65rem; box-sizing:border-box; border:1px solid #bbb; border-radius:8px; color:#444; background:#f4f4f4; font-size:1.25rem; font-weight:700}
+#riskGauge[data-band]{border:3px solid var(--gauge-colour); background:color-mix(in srgb,var(--gauge-colour) 18%,white); box-shadow:0 0 .55rem var(--gauge-colour)}
+#riskGauge[data-band=low]{--gauge-colour:#2e7d32}
+#riskGauge[data-band=medium]{--gauge-colour:#ffd28a}
+#riskGauge[data-band=high]{--gauge-colour:#f47738}
+#riskGauge[data-band=interdict]{--gauge-colour:#d4351c}
 </style>
 </head>
 
@@ -199,15 +228,57 @@ button:disabled { opacity:.55; cursor:wait; }
 <fieldset class="pnr-panel">
 <legend>PNR Push Data</legend>
 <small id="engineStatus" role="status" aria-live="polite"></small>
-<div id="importStatus" role="status"></div>
-<button hidden id="showRaw" type="button" aria-controls="raw" aria-expanded="false">Show imported PNR</button>
-<div class="pnr-entry">
+<div class="pnr-entry"><output id="riskGauge" aria-label="Offshore indicator score" title="Offshore indicator score">&#8212;</output>
   <button id="analyse" type="button" aria-label="Analyse PNR" title="Analyse PNR">—</button>
   <textarea id="raw" rows="1" aria-label="PNR Push Data" placeholder="Copy and paste PNR here"></textarea>
 </div>
+<details id="offshoreChecklist" hidden><summary>Offshore Risk Indicators</summary>
+<section class="indicator-group"><h3>Manual selection</h3>
+<div class="offshore-grid">
+<label class="offshore-option"><input type="checkbox" value="45" data-order="1"> Baggage - Excessive</label>
+<label class="offshore-option"><input type="checkbox" value="6" data-order="2"> Baggage - Zero or Low</label>
+<label class="offshore-option"><input type="checkbox" value="61" data-order="8"> Immigration history NZ - Adverse</label>
+<label class="offshore-option"><input type="checkbox" value="81" data-order="9"> Immigration history NZ - Suspicious</label>
+<label class="offshore-option"><input type="checkbox" value="72" data-order="14"> Passport - asylum fraud doc AT BE CA DK ES FR GB GR ID IL IT NL OM PT SE</label>
+<label class="offshore-option"><input type="checkbox" value="76" data-order="15"> Passport - asylum genuine doc BG BH CZ FJ HU KW PK RO SA ZA TR LK</label>
+<label class="offshore-option"><input type="checkbox" value="28" data-order="16"> Passport - fraud doc, non asylum BR CN HK IN KR MO MX MY PH TW</label>
+<label class="offshore-option"><input type="checkbox" value="83" data-order="7"> Immigration history foreign government - Adverse/Suspicious</label>
+<label class="offshore-option"><input type="checkbox" value="60" data-order="5"> Group travel - late joiner</label>
+<label class="offshore-option"><input type="checkbox" value="13" data-order="6"> Group travel non tour group</label>
+<label class="offshore-option"><input type="checkbox" value="5" data-order="11"> No known travel to NZ before</label>
+<label class="offshore-option"><input type="checkbox" value="47" data-order="12"> No Show</label>
+<label class="offshore-option"><input type="checkbox" value="79" data-order="13"> Open source search - Information adverse or suspicious</label>
+<label class="offshore-option"><input type="checkbox" value="8" data-order="20"> Risk travel agent</label>
+<label class="offshore-option"><input type="checkbox" value="64" data-order="26"> Tickets - confirmed or suspected credit card fraud</label>
+<label class="offshore-option"><input type="checkbox" value="27" data-order="30"> Tickets - purchase location different to passport</label>
+<label class="offshore-option"><input type="checkbox" value="25" data-order="34"> Unconventional name for passport held</label>
+<label class="offshore-option"><input type="checkbox" value="15" data-order="35"> Unusual route</label>
+</div></section>
+<section class="indicator-group"><h3>Can be auto-selected</h3>
+<div class="offshore-grid">
+<label class="offshore-option"><input type="checkbox" value="4" data-order="10"> Long stay 2+ months</label>
+<label class="offshore-option"><input type="checkbox" value="14" data-order="21"> Short stay under 14 days</label>
+<label class="offshore-option"><input type="checkbox" value="2" data-order="31"> Tickets - recently purchased 0-4 days</label>
+<label class="offshore-option"><input type="checkbox" value="77" data-order="32"> Tickets - recently purchased 5-14 days</label>
+<label class="offshore-option"><input type="checkbox" value="7" data-order="0"> Age - Higher risk 20-45</label>
+<label class="offshore-option"><input type="checkbox" value="32" data-order="3"> Gender - Male</label>
+<label class="offshore-option"><input type="checkbox" value="48" data-order="4"> Go Show</label>
+<label class="offshore-option"><input type="checkbox" value="9" data-order="17"> Passport - recently issued</label>
+<label class="offshore-option"><input type="checkbox" value="73" data-order="18"> Port of departure - Not travelling ex EU, North America or Australia</label>
+<label class="offshore-option"><input type="checkbox" value="1" data-order="19"> Port of departure different to nationality</label>
+<label class="offshore-option"><input type="checkbox" value="3" data-order="22"> Solo travel</label>
+<label class="offshore-option"><input type="checkbox" value="49" data-order="23"> Split PNR</label>
+<label class="offshore-option"><input type="checkbox" value="12" data-order="24"> Tickets - booked by third party</label>
+<label class="offshore-option"><input type="checkbox" value="10" data-order="25"> Tickets - cash</label>
+<label class="offshore-option"><input type="checkbox" value="75" data-order="27"> Tickets - Economy class</label>
+<label class="offshore-option"><input type="checkbox" value="74" data-order="28"> Tickets - multiple bookings, cancellations or changes</label>
+<label class="offshore-option"><input type="checkbox" value="19" data-order="29"> Tickets - open</label>
+<label class="offshore-option"><input type="checkbox" value="56" data-order="33"> Tickets - return/onward flights on different carrier or no apparent OWT</label>
+</div></section>
+</details>
 <div class="action-bar">
-  <button id="poi" type="button" aria-label="Copy POI details" class="floating-tip" data-tip="Person of Interest (POI)">📋</button>
-  <button id="interdiction" type="button" aria-label="Prepare interdiction email" class="floating-tip" data-tip="Interdiction">🛫</button>
+  <button id="poi" type="button" aria-label="Copy POI details" class="floating-tip" data-tip="Person of Interest (POI)">Copy POI</button>
+  <button id="interdiction" type="button" aria-label="Prepare interdiction email" class="floating-tip" data-tip="Interdiction">Interdiction</button>
   <button id="tdAlert" type="button" aria-label="AMS - Add Travel Document Alert" class="floating-tip" data-tip="AMS - Add Travel Document Alert">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
       <rect x="5" y="2.5" width="14" height="19" rx="2"/>
@@ -221,6 +292,7 @@ button:disabled { opacity:.55; cursor:wait; }
   <button id="auCheck" type="button" aria-controls="auEmailBox" aria-expanded="false" hidden>AU</button>
 </div>
 <div id="loadNotice" class="status" role="status"></div>
+<div id="importStatus" role="status"></div>
 <div id="parseNotice" class="status" role="status"></div>
 </fieldset>
 
@@ -427,8 +499,8 @@ button:disabled { opacity:.55; cursor:wait; }
       </div>
     </div>
     <div class="field">
-      <div class="label">&nbsp;</div>
-      <div style="height: 2.1rem;"></div>
+      <label class="label" for="tdDecision">Decision</label>
+      <select id="tdDecision"><option value=""></option></select>
     </div>
   </div>
 </div>
@@ -457,51 +529,7 @@ button:disabled { opacity:.55; cursor:wait; }
   </div>
 </div>
 </fieldset>
-<fieldset id="offshoreChecklist" hidden>
-<legend><span class="offshore-heading">
-  <span>Offshore Risk Indicators</span>
-  <span class="offshore-legend">Auto-populated from PNR Push Data</span>
-</span></legend>
-<p id="offshoreCount"></p>
-<div class="offshore-grid">
-  <label class="offshore-option"><input type="checkbox" value="7"> Age - Higher risk (20-45)</label>
-  <label class="offshore-option"><input type="checkbox" value="45"> Baggage - Excessive</label>
-  <label class="offshore-option"><input type="checkbox" value="6"> Baggage - Zero or Low</label>
-  <label class="offshore-option"><input type="checkbox" value="32"> Gender - Male</label>
-  <label class="offshore-option"><input type="checkbox" value="48"> Go Show</label>
-  <label class="offshore-option"><input type="checkbox" value="60"> Group travel - late joiner</label>
-  <label class="offshore-option"><input type="checkbox" value="13"> Group travel (non tour group)</label>
-  <label class="offshore-option"><input type="checkbox" value="83"> Immigration history foreign government - Adverse/Suspicious</label>
-  <label class="offshore-option"><input type="checkbox" value="61"> Immigration history NZ - Adverse</label>
-  <label class="offshore-option"><input type="checkbox" value="81"> Immigration history NZ - Suspicious</label>
-  <label class="offshore-option"><input type="checkbox" value="4"> Long stay (2+ months)</label>
-  <label class="offshore-option"><input type="checkbox" value="5"> No known travel to NZ before</label>
-  <label class="offshore-option"><input type="checkbox" value="47"> No Show</label>
-  <label class="offshore-option"><input type="checkbox" value="79"> Open source search - Information adverse or suspicious</label>
-  <label class="offshore-option"><input type="checkbox" value="72"> Passport - asylum fraud doc (AT BE CA DK ES FR GB GR ID IL IT NL OM PT SE)</label>
-  <label class="offshore-option"><input type="checkbox" value="76"> Passport - asylum genuine doc (BG BH CZ FJ HU KW PK RO SA ZA TR LK)</label>
-  <label class="offshore-option"><input type="checkbox" value="28"> Passport - fraud doc, non asylum (BR CN HK IN KR MO MX MY PH TW)</label>
-  <label class="offshore-option"><input type="checkbox" value="9"> Passport - recently issued</label>
-  <label class="offshore-option"><input type="checkbox" value="73"> Port of departure - Not travelling ex EU, North America or Australia</label>
-  <label class="offshore-option"><input type="checkbox" value="1"> Port of departure different to nationality</label>
-  <label class="offshore-option"><input type="checkbox" value="8"> Risk travel agent</label>
-  <label class="offshore-option"><input type="checkbox" value="14"> Short stay (under 14 days)</label>
-  <label class="offshore-option"><input type="checkbox" value="3"> Solo travel</label>
-  <label class="offshore-option"><input type="checkbox" value="49"> Split PNR</label>
-  <label class="offshore-option"><input type="checkbox" value="12"> Tickets - booked by third party</label>
-  <label class="offshore-option"><input type="checkbox" value="10"> Tickets - cash</label>
-  <label class="offshore-option"><input type="checkbox" value="64"> Tickets - confirmed or suspected credit card fraud</label>
-  <label class="offshore-option"><input type="checkbox" value="75"> Tickets - Economy class</label>
-  <label class="offshore-option"><input type="checkbox" value="74"> Tickets - multiple bookings, cancellations or changes</label>
-  <label class="offshore-option"><input type="checkbox" value="19"> Tickets - open</label>
-  <label class="offshore-option"><input type="checkbox" value="27"> Tickets - purchase location different to passport</label>
-  <label class="offshore-option"><input type="checkbox" value="2"> Tickets - recently purchased (0-4 days)</label>
-  <label class="offshore-option"><input type="checkbox" value="77"> Tickets - recently purchased (5-14 days)</label>
-  <label class="offshore-option"><input type="checkbox" value="56"> Tickets - return/onward flights on different carrier or no apparent OWT</label>
-  <label class="offshore-option"><input type="checkbox" value="25"> Unconventional name for passport held</label>
-  <label class="offshore-option"><input type="checkbox" value="15"> Unusual route</label>
-</div>
-</fieldset>
+
 </main>
 
 <script>
@@ -509,7 +537,7 @@ button:disabled { opacity:.55; cursor:wait; }
   'use strict';
 // BEGIN RELEASE LOADER
 const RELEASE_ROOT = 'https://raw.githubusercontent.com/x994910/pnr-lookups/';
-const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v5/mypoi-v5/engine-latest.json';
+const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v5/mypoi-v5/review-latest.json';
 const LOADER_VERSION = 1;
 const ENGINE_API = 1;
 const ASSETS = ['worker-entry.js','nationalities.json','airports.json','profile-codes.txt','poi-notes.txt',
@@ -664,14 +692,15 @@ function loadRelease() {
   return releaseLoading;
 }
 // END RELEASE LOADER
-  const INTERNAL={ports:'http://cmsiboc/services/api/ports',users:'http://cmsiboc/services/api/lookups/getusers'};
+  const INTERNAL={ports:null,users:null};
   const $=id=>document.getElementById(id),value=id=>$(id).value.trim();
   const state={parsed:null,pax:null,book:null,raw:'',generation:0,forms:new Map(),email:null,poiCopied:false,lookups:null,ports:{},users:null,userLoading:null};
   const FORM_IDS=['pdSurname','pdGiven','pdGender','pdDob','pdAms','pdNationality','pdPassport','pdInterdiction','tdOfficer','tdFlightNumber','tdPoiSource','tdPnrNumber','tdOriginPort','tdTransit1','tdTransit2','tdArrivalPort','tdProfile1','tdProfile2','tdArrivalDate','tdArrHour','tdArrMin','tdDepartureDate','tdDepHour','tdDepMin','tdAloInvolved','bdBookingDate','bdBaggageWeight','bdReturnDate','bdTravelAgency'];
   const getField=id=>id==='tdAloInvolved' ? document.querySelector('input[name="tdAloInvolved"]:checked')?.value || '' : $(id).value;
   const setField=(id,v)=>{if(id==='tdAloInvolved')document.querySelectorAll('input[name="tdAloInvolved"]').forEach(el=>el.checked=el.value===v);else $(id).value=v??'';};
-  const snapshot=()=>Object.fromEntries(FORM_IDS.map(id=>[id,getField(id)]));
-  const apply=fields=>{for(const id of FORM_IDS)setField(id,fields[id]||'');indicators();};
+  const reviewFields=[...FORM_IDS,'tdDecision'];
+  const snapshot=()=>Object.fromEntries(reviewFields.map(id=>[id,getField(id)]));
+  const apply=fields=>{for(const id of reviewFields)setField(id,fields[id]||'');indicators();};
   function notice(id,text,bad=false){const el=$(id);el.textContent=text;el.className='status '+(bad?'bad':'ok');el.style.display=text?'block':'none';}
   function options(id,items){const el=$(id),old=el.value;el.replaceChildren(new Option('',''));for(const item of items)el.add(new Option(item.text??item,item.value??item));el.value=old;}
   function indicators(){
@@ -686,18 +715,12 @@ function loadRelease() {
   function invalidateEmail(){emailRequest++;state.email=null;$('interdictionEmailBox').style.display='none';}
   let selectedEmailLeg;
   const offshoreRecords = new Map();
-  const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')];
-  const offshoreConflicts = {"always":[["45","6"],["61","81"],["14","4"],["3","13"],["3","60"]],"singleTicket":[["2","77"]],"singlePassport":[["72","76"],["72","28"],["76","28"]]};
+  const offshoreOptions = [...$('offshoreChecklist').querySelectorAll('input[type="checkbox"]')]
+    .sort((a,b)=>Number(a.dataset.order)-Number(b.dataset.order));
+  const checklistConflicts = [['45','6'],['61','81'],['14','4'],['2','77']];
   let offshoreRevision = 0;
 
   const importError = 'MyPOI v5 didn’t import the data. Open RI from the extracted v5 folder with its matching MyPOI file.';
-  function displayRaw(show) {
-    $('raw').hidden = !show;
-    $('analyse').hidden = !show;
-    $('showRaw').textContent = show ? 'Hide imported PNR' : 'Show imported PNR';
-    $('showRaw').setAttribute('aria-expanded', String(show));
-  }
-  $('showRaw').addEventListener('click', () => displayRaw($('raw').hidden));
   function startImport() {
     const match = /^#ri-import-v5=([0-9a-f-]{36})$/.exec(location.hash);
     if (!match) return;
@@ -716,7 +739,7 @@ function loadRelease() {
       port.close();
       main.inert = false;
       if (!ok && received) { $('raw').value = ''; resetAnalysis(); }
-      $('importStatus').textContent = ok ? 'Imported from RI.' : importError;
+      $('importStatus').textContent = ok ? '' : importError;
     }
     const cancel = () => finish(false);
     window.addEventListener('pagehide', cancel, {once:true});
@@ -747,8 +770,6 @@ function loadRelease() {
         }
         record.selected = selected;
         renderOffshoreChecklist();
-        $('showRaw').hidden = false;
-        displayRaw(false);
         finish(true,data.id);
         $('personalBox').tabIndex = -1;
         $('personalBox').focus();
@@ -760,13 +781,31 @@ function loadRelease() {
       if (!finished) port.postMessage({kind:'ready',session,release:JSON.stringify(release.manifest)});
     }).catch(cancel);
   }
+  const reviewSettings = globalThis.MyPOIReviewSettings ?? {scoring:null, decisions:[]};
+  function renderScore(record, inputs) {
+    const badge = document.getElementById('riskGauge');
+    const config = reviewSettings.scoring;
+    let total = null;
+    if (record && config) {
+      const selected = inputs.filter(input => input.checked && !input.disabled);
+      if (selected.every(input => Number.isFinite(config.weights[input.value]))) {
+        total = selected.reduce((sum, input) => sum + config.weights[input.value], 0);
+      }
+    }
+    const band = config?.bands.find(item => total !== null && total >= item.min && total <= item.max);
+    badge.value = total === null ? '\u2014' : String(total);
+    badge.setAttribute('aria-label', band ? 'Offshore indicator score: ' + band.label : 'Offshore indicator score');
+    badge.title = badge.getAttribute('aria-label');
+    if (band) badge.dataset.band = band.key;
+    else delete badge.dataset.band;
+  }
+  for (const value of reviewSettings.decisions ?? []) $('tdDecision').add(new Option(value,value));
+  $('tdDecision').disabled = $('tdDecision').options.length < 2;
   function renderOffshoreChecklist() {
     const record = offshoreRecords.get(state.pax?.id);
     $('offshoreChecklist').hidden = !record;
     offshoreRevision++;
-    const pairs = [...offshoreConflicts.always,
-      ...(record?.singleTicket ? offshoreConflicts.singleTicket : []),
-      ...(record?.singlePassport ? offshoreConflicts.singlePassport : [])];
+    const pairs = checklistConflicts;
     const disabled = new Set();
     for (const [first,second] of pairs) {
       if (record?.selected.has(first)) disabled.add(second);
@@ -778,9 +817,7 @@ function loadRelease() {
       input.parentElement.toggleAttribute('data-prefilled', selection === 'prefilled');
       input.disabled = disabled.has(input.value);
     }
-    const checked = offshoreOptions.filter(input => input.checked && !input.disabled);
-    const auto = checked.filter(input => record.selected.get(input.value) === 'prefilled').length;
-    $('offshoreCount').textContent = 'Selected indicators: ' + checked.length + ' (' + (checked.length-auto) + ' manual, ' + auto + ' auto-filled)';
+    renderScore(record, offshoreOptions);
   }
 
   function updateOffshoreChecklist({target}) {
@@ -797,12 +834,7 @@ function loadRelease() {
     const selected = offshoreOptions.filter(input => !input.disabled &&
       record.selected.has(input.value)).map(input => input.value);
     if (!selected.length) return null;
-    const scopes = {};
-    for (const scope of ['singleTicket','singlePassport']) {
-      if (record[scope] && offshoreConflicts[scope].some(pair => pair.some(value => selected.includes(value)))) {
-        scopes[scope] = true;
-      }
-    }
+    const scopes = record.singleTicket && selected.some(id => id === '2' || id === '77') ? {singleTicket:true} : {};
     return {
       schema: 'mypoi-offshore-checklist',
       version: 1,
@@ -849,7 +881,7 @@ function loadRelease() {
     if(ok)notice('poiStatus','');
     notice('tdAlertStatus',ok?'Copied TD alert text':'TD alert copy failed',!ok);
   }
-  function resetAnalysis(){$('showRaw').hidden=true;displayRaw(true);$('importStatus').textContent='';state.generation++;state.parsed=null;state.pax=null;state.book=null;state.forms.clear();invalidateCopy();
+  function resetAnalysis(){$('offshoreChecklist').open=false;$('importStatus').textContent='';state.generation++;state.parsed=null;state.pax=null;state.book=null;state.forms.clear();invalidateCopy();
     $('auCheck').hidden=true;
     offshoreRecords.clear();renderOffshoreChecklist();
     ['passengerBox','personalBox','travelBox','bookingBox','poi'].forEach(id=>$(id).style.display='none');$('passengerList').replaceChildren();apply({});notice('parseNotice','');notice('poiStatus','');
@@ -866,7 +898,7 @@ function loadRelease() {
       options('pdNationality',nat.options);options('tdProfile1',profiles);options('tdProfile2',profiles);
       state.lookups={nat,air,profiles};
   }
-  async function loadPorts(){try{const data=JSON.parse(await fetchText(INTERNAL.ports));const list=Array.isArray(data)?data:data.ports||data.data||data.items||[];
+  async function loadPorts(){if(!INTERNAL.ports)return;try{const data=JSON.parse(await fetchText(INTERNAL.ports));const list=Array.isArray(data)?data:data.ports||data.data||data.items||[];
     for(const p of list)if(p.Code&&p.Name)state.ports[String(p.Code).toUpperCase()]=String(p.Name);
   }catch(e){/* Internal service is optional enrichment; codes remain editable. No invented names. */}}
   function selectPassenger(id){if(state.pax)state.forms.set(state.pax.id,snapshot());
@@ -886,6 +918,7 @@ function loadRelease() {
       if (book.cash) selected.set('10', 'prefilled');
       if (book.economy) selected.set('75', 'prefilled');
       if (book.openTicket) selected.set('19', 'prefilled');
+      if (book.repeatedCancellations) selected.set('74', 'prefilled');
       if (book.splitBooking) selected.set('49', 'prefilled');
       if (book.differentCarrier) selected.set('56', 'prefilled');
       if (Number.isInteger(book.stayDays) && book.stayDays >= 0 && book.stayDays < 14) {
@@ -912,11 +945,15 @@ function loadRelease() {
   const oneLine=s=>String(s||'').replace(/[\r\n\t]+/g,' ').trim();
   const fingerprint=()=>JSON.stringify([state.generation,snapshot()]);
   function isCurrent(){return !!state.pax&&$('raw').value===state.raw;}
-  async function copyPOI(){if(!isCurrent())return;const stamp=fingerprint(),revision=offshoreRevision;$('poi').disabled=true;
+  async function copyPOI(){if(!isCurrent())return;
+    if ($('tdAlertBox').style.display==='block' || $('interdictionEmailBox').style.display==='block') invalidateCopy();
+    const stamp=fingerprint(),revision=offshoreRevision;$('poi').disabled=true;
     try{const notes=(await loadRelease()).files['poi-notes.txt'];if(!notes.trim())throw Error('POI notes template is empty.');if(stamp!==fingerprint()||revision!==offshoreRevision||!isCurrent())throw Error('Details changed; copy again.');
       const legacy=FORM_IDS.map(id=>oneLine(getField(id))).join('\n')+'\n'+state.raw.replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n---NEXT---\n'+notes;
       const checklist=offshoreTransfer();
-      const text=checklist ? JSON.stringify({schema:'mypoi-poi',version:1,legacy,checklist}) : legacy;
+      const decision=getField('tdDecision');
+      const text=checklist || decision ? JSON.stringify({schema:'mypoi-poi',version:1,legacy,
+        ...(checklist ? {checklist} : {}), ...(decision ? {decision} : {})}) : legacy;
       const ok=await copy(text);if(stamp!==fingerprint()||revision!==offshoreRevision)return;state.poiCopied=ok;$('interdiction').style.display=ok?'inline-block':'none';if(ok)notice('tdAlertStatus','');notice('poiStatus',ok?'Copied POI text':'Copy failed',!ok);
     }catch(e){notice('poiStatus',e.message,true);}finally{$('poi').disabled=false;}
   }
@@ -1151,13 +1188,13 @@ function loadRelease() {
     const text=passengerCount>1?'Interdiction Request for '+passengerCount+' passengers on flight '+value('tdFlightNumber').toUpperCase():state.email[key];
     const ok=await copy(text);notice('emailStatus',ok?'Copied '+({to:'To addresses',cc:'CC addresses',subject:'Subject',body:'e-mail body'}[key]):'Copy failed',!ok);}
   let officerTimer;
-  async function officers(){if(state.users)return state.users;if(state.userLoading)return state.userLoading;
+  async function officers(){if(!INTERNAL.users)return [];if(state.users)return state.users;if(state.userLoading)return state.userLoading;
     state.userLoading=(async()=>{const data=JSON.parse(await fetchText(INTERNAL.users));state.users=[...new Set((Array.isArray(data)?data:data.users||data.data||data.items||[]).map(p=>p.Name||p.DisplayName||p.FullName||p.UserName).filter(Boolean))].sort();return state.users;})().finally(()=>state.userLoading=null);return state.userLoading;
   }
   $('tdOfficer').addEventListener('input',()=>{clearTimeout(officerTimer);officerTimer=setTimeout(async()=>{try{const names=await officers(),q=value('tdOfficer').toLowerCase();$('officerList').replaceChildren();for(const n of names.filter(n=>n.toLowerCase().includes(q)).slice(0,50))$('officerList').append(new Option(n,n));}catch(e){$('tdOfficer').title='Officer lookup unavailable; type the name manually.';}},200);});
   $('analyse').addEventListener('click',analyse);$('raw').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!$('analyse').disabled)analyse();}});
-  $('raw').addEventListener('input',resetAnalysis);$('passengerList').addEventListener('change',e=>{if(e.target.name==='passenger'){selectPassenger(e.target.value);}});
-  for(const id of FORM_IDS.filter(id=>id!=='tdAloInvolved')){const el=$(id);const changed=()=>{if(id==='pdInterdiction'||id==='tdFlightNumber')selectedEmailLeg=null;invalidateCopy();indicators();};el.addEventListener('input',changed);el.addEventListener('change',changed);}
+  $('raw').addEventListener('input',event=>{if(event.inputType==='insertFromPaste')analyse();else resetAnalysis();});$('passengerList').addEventListener('change',e=>{if(e.target.name==='passenger'){selectPassenger(e.target.value);}});
+  for(const id of reviewFields.filter(id=>id!=='tdAloInvolved')){const el=$(id);const changed=()=>{if(id==='pdInterdiction'||id==='tdFlightNumber')selectedEmailLeg=null;invalidateCopy();indicators();};el.addEventListener('input',changed);el.addEventListener('change',changed);}
   document.querySelectorAll('[name="tdAloInvolved"]').forEach(el=>el.addEventListener('change',()=>{invalidateCopy();indicators();}));
   $('poi').addEventListener('click',copyPOI);$('interdiction').addEventListener('click',prepareEmail);$('tdAlert').addEventListener('click',copyTDAlert);
   $('auCheck').addEventListener('click',prepareAuEmail);

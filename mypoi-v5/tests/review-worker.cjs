@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const base=path.resolve(__dirname,'..');
+const read=file=>fs.readFileSync(path.join(base,file),'utf8');
+const context={nat:JSON.parse(read('nationalities.json')),air:JSON.parse(read('airports.json')),ports:{}};
+let handler,reply;
+const worker=vm.createContext({addEventListener:(_name,fn)=>{handler=fn},postMessage:value=>{reply=value}});
+vm.runInContext(read(JSON.parse(read('engine-latest.json')).engine),worker);
+vm.runInContext(read('worker-entry.js'),worker);
+const fixture=JSON.parse(read('tests/baseline-clipboard.json')).copied[0].split(/\r?\n/)[29];
+const leg=fixture.match(/TVL[^']+/)[0];
+const group=fixture.slice(0,fixture.indexOf('TVL')).replace(':A:2',':C:2');
+function analyse(seats,extra=''){const raw="UNH+1+PNRGOV:11:1:IA'"+leg+"'SRC'"+group+leg+"'RPI+"+seats+"+HK'"+extra+"UNT+1+1'";
+handler({data:{id:1,method:'analyse',args:[raw,context]}});
+assert.ok(reply.result);
+return reply.result.bookings[0]}const shared=analyse(2);
+assert.equal(shared.passengers.length,2);
+assert.ok(Number.isInteger(shared.passengers[0].documentFacts.ageOnArrival));
+assert.equal(shared.passengers[1].documentFacts.ageOnArrival,undefined);
+assert.equal(analyse(1).passengers[0].documentFacts.ageOnArrival,undefined);
+const cancel=(n,status)=>leg.replace(/\d+(?=:Y$)/,String(n))+"'RPI+1+"+status+"'";
+const a=cancel(812,'HX'),b=cancel(813,'XX');
+assert.equal(analyse(2,a+b).repeatedCancellations,true);
+for(const extra of ['',a,a+a,a+b+cancel(813,'HK')])assert.equal(analyse(2,extra).repeatedCancellations,false);
+console.log('Fictional shared-arrival age and cancellation boundary checks passed.')

@@ -1,0 +1,41 @@
+{
+  "copied": [
+    "TESTER\nAlice\nFemale\n12/01/1990\n123\nNew Zealand\nTEST0001\nSIN Singapore\nSam\nNZ281\n\nDEMO01\nSIN Singapore\n\n\nAKL Auckland\n\n\n17/11/2026\n09\n00\n16/11/2026\n23\n00\n\n\n\n\n\nTIF+TESTER:I+ALICE MS:A:1'TIF+OTHER:I+BOB:A:2'SSR+DOCS:HK:1:NZ:::::/P/NZL/TEST0001/NZL/12JAN90/F/12JAN30/TESTER/ALICE+::1'RCI+NZ:DEMO01'TVL+161126:1800:171126:0900+SIN+AKL+NZ+281:Y'\n---NEXT---\nFictional note line 1\n\nFictional note line 3\n",
+    "sample@example.invalid",
+    "copy@example.invalid",
+    "Interdiction Request for 2 passengers on flight NZ281",
+    "Kia Ora,\n\nATTENTION: Air New Zealand\n\nNew Zealand Immigration Border Operations must speak with the passengers listed below prior to boarding NZ281 toAKL Auckland, New Zealand on 17/11/2026.\n\nFlight Number: NZ281\nDate of arrival: 17/11/2026\n\nNote: The passengers do not have permission to board this flight until we have spoken with them.\n\nPassenger 1\nSurnames: TESTER\nForenames: Alice\nGender: Female\nBirth date: 12/Jan/1990\nNationality: New Zealand\nPassport #: TEST0001\nPNR #: DEMO01\n\nPassenger 2\nSurnames: OTHER\nForenames: Bob\nGender: \nBirth date: \nNationality: \nPassport #: \nPNR #: DEMO01\n\nPlease keep their luggage on stand-by and arrange to call us as early as possible before boarding commences to avoid any delays to your flight to New Zealand.\n\nPlease contact Immigration New Zealand on +64 9 277 1250 for permission to board the passengers.\n\nYour airline has an obligation under Section 97 of the New Zealand Immigration Act 2009 to comply with an Immigration Border Officers direction.  Failing to do so may result in an infringement or prosecution.\n\nKindly acknowledge this message.\n\nThank you,"
+  ],
+  "fields": [
+    "TESTER",
+    "Alice",
+    "Female",
+    "12/01/1990",
+    "123",
+    "New Zealand",
+    "TEST0001",
+    "SIN Singapore",
+    "Sam",
+    "NZ281",
+    "",
+    "DEMO01",
+    "SIN Singapore",
+    "",
+    "",
+    "AKL Auckland",
+    "",
+    "",
+    "17/11/2026",
+    "09",
+    "00",
+    "16/11/2026",
+    "23",
+    "00",
+    "Yes",
+    "No",
+    "",
+    "",
+    "",
+    ""
+  ]
+}

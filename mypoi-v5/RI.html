@@ -3,122 +3,573 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="application-version" content="v5-review.4-public">
-<title>Offshore Risk Indicators | MyPOI v5</title>
+<title>Offshore Risk Indicators | MyPOI v5 rebuild</title>
+<meta name="application-version" content="v5-rebuild.4">
 <style>
-:root{font:14px/1.4 system-ui,sans-serif;color:#202522;background:#f5f7f5;--green:#5e811d;--manual:#963b35}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{margin:0;padding:12px;max-width:760px}
-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-h1{margin:0;font-size:1.15rem}
-button,select,textarea{font:inherit;color:inherit}
-button{border:1px solid #98a999;border-radius:6px;background:#fff;padding:5px 9px;cursor:pointer}
-button:disabled{opacity:.6;cursor:default}
-#proceed{color:white;background:#355321;border-color:#355321}
-:focus-visible{outline:2px solid #275fc2;outline-offset:2px}
-#raw{display:block;width:100%;min-height:65px;margin:4px 0 6px;padding:6px;border:1px solid #98a999;border-radius:6px;resize:vertical;background:#fff}
-.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#passenger{max-width:100%}
-#engineStatus,.hint{font-size:.85rem;color:#47564a}
-#parseNotice,#popupNotice{margin:5px 0;color:#6e341b;white-space:pre-line;overflow-wrap:anywhere}
-#parseNotice:empty,#popupNotice:empty{display:none}
-#count{display:block;margin:9px 0 4px;font-weight:700}
-fieldset{min-inline-size:0;margin:8px 0 0;padding:6px 8px 8px;border:1px solid #c8d2c8;border-radius:6px;background:#fff}
-legend{font-weight:650}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
-.grid label{display:flex;align-items:flex-start;gap:4px;min-width:0;font-size:.9rem;overflow-wrap:anywhere}
-.grid input{flex:none;margin:2px 0 0;accent-color:var(--manual)}
-.grid label[data-prefilled]{color:var(--green);font-weight:650}
-.grid label[data-prefilled] input{accent-color:var(--green)}
-.grid label[data-manual]{color:var(--manual)}
-.grid label[data-disabled]{color:#636b65}
-@media(max-width:330px){body{padding:7px}.grid{gap:4px 6px}}
-html{font-size:clamp(.85rem,1.2vw,1rem)}
-body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:#e8f4ff; color:#152c47}
-fieldset{border:1px solid #a5cafa; border-radius:12px; background:#fbfdff}
-textarea,select,input[type=text]{border:1px solid #a5cafa; border-radius:8px; background:#f8fbff; color:#152c47}
-#raw{box-sizing:border-box; height:2.65rem; min-height:2.65rem; max-height:2.65rem; resize:none; margin:0; padding:.6rem .7rem; font:13px/1.35 ui-monospace,monospace}
-.offshore-grid{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.15rem .3rem}
-.indicator-group h3{font-size:.8rem; margin:.35rem 0 .15rem}
-.offshore-option{position:relative; display:block; padding:.16rem .3rem; font-size:.8rem; line-height:1.25; border-radius:6px; cursor:pointer}
-.offshore-option input{position:absolute; width:1px; height:1px; opacity:0}
-.offshore-option:has(:checked){background:#d9e9fb; color:#a11919}
-.offshore-option[data-prefilled]{color:#426316}
-.offshore-option:has(:disabled){background:#eee; color:#666}
-.offshore-option:has(:focus-visible){outline:2px solid #245992}
-summary{cursor:pointer; font-weight:700}
-main{max-width:760px}
-#pnrPanel>legend{display:flex; justify-content:space-between; width:100%; gap:.5rem}
-#raw{width:100%}
-.controls{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.5rem; align-items:center; margin-top:.55rem}
-.controls label{font-weight:700}
-.controls select{min-width:0; font:inherit; padding:.45rem .55rem}
-#proceed{color:white; background:#075fae; border-radius:8px}
-#checklistBox>fieldset{border:0; padding:0; margin:0; background:transparent}
-.offshore-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-#parseNotice:empty,#popupNotice:empty{display:none}
-.pnr-entry{display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:.65rem}
-#riskGauge{display:grid; place-items:center; width:3.1rem; height:2.65rem; box-sizing:border-box; border:1px solid #bbb; border-radius:8px; color:#444; background:#f4f4f4; font-size:1.25rem; font-weight:700}
-#riskGauge[data-band]{border:3px solid var(--gauge-colour); background:color-mix(in srgb,var(--gauge-colour) 18%,white); box-shadow:0 0 .55rem var(--gauge-colour)}
-#riskGauge[data-band=low]{--gauge-colour:#2e7d32}
-#riskGauge[data-band=medium]{--gauge-colour:#ffd28a}
-#riskGauge[data-band=high]{--gauge-colour:#f47738}
-#riskGauge[data-band=interdict]{--gauge-colour:#d4351c}
-</style>
+html { font-size: clamp(0.85rem, 1.2vw, 1rem); }
+
+body {
+margin: 0; padding: 1rem;
+font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+line-height: 1.4; color: #111; background: #f4f4f4;
+}
+
+.offshore-section h3 { margin:.3rem 0 .15rem; color:#444; font-size:.8rem; }
+
+.offshore-section + .offshore-section { margin-top:.45rem; border-top:1px solid #ddd; }
+
+.offshore-option {
+  position:relative; min-width:0; padding:.16rem .3rem; border-radius:3px;
+  overflow-wrap:anywhere; font-size:.8rem; line-height:1.25; color:#000; cursor:pointer;
+}
+
+.offshore-option input { position:absolute; width:1px; height:1px; margin:0; opacity:0; }
+
+.offshore-option:has(:focus-visible) { outline:2px solid #245992; outline-offset:-2px; }
+
+.offshore-option:has(:checked) { background:#d9e9fb; }
+
+.offshore-option:has(:disabled) { color:#666; background:#eee; cursor:default; }
+
+:root {
+  --milo-page:#e8f4ff;
+  --milo-panel:#fcfdff;
+  --milo-field:#f8fbff;
+  --milo-line:#a8c9ef;
+  --milo-line-soft:#c8dff5;
+  --milo-ink:#132847;
+  --milo-blue:#175c9c;
+  --milo-focus:#267cc8;
+}
+
+body {
+  color:var(--milo-ink);
+  background:var(--milo-page);
+  font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+}
+
+.offshore-section h3 { color:#395c81; }
+
+.offshore-section + .offshore-section { border-top-color:var(--milo-line-soft); }
+
+.offshore-option { border-radius:6px; }
+[hidden]{display:none!important} body{margin:0;padding:.75rem} header,.row{display:flex;align-items:center;gap:.5rem}header{justify-content:space-between;margin-bottom:.55rem}h1{font-size:1rem;margin:0;text-align:right}button,select,textarea{font:inherit}#proceed{border:1px solid #267cc8;border-radius:8px;background:#075fae;color:white;font-weight:700;padding:.35rem .65rem;cursor:pointer}#raw{display:block;box-sizing:border-box;width:100%;margin:.2rem 0;padding:.35rem;border:1px solid var(--milo-line);border-radius:8px;background:var(--milo-field)}#passenger{max-width:100%}fieldset{min-inline-size:0;border:1px solid var(--milo-line);border-radius:8px;background:var(--milo-panel);margin:.4rem 0;padding:.35rem .5rem}.offshore-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.15rem .3rem}#parseNotice:empty,#popupNotice:empty{display:none}#parseNotice,#popupNotice{color:#922;margin:.35rem 0}
+input, button, select, textarea { font: inherit; line-height: inherit; }
+fieldset { border: 1px solid #bbb; border-radius: 4px; padding: 1rem 1.25rem; background: #fff; }
+legend { padding: 0 0.25rem; font-weight: 700; }
+textarea { width:100%; min-height:220px; resize:vertical; box-sizing:border-box;
+background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; padding:0.6rem 0.7rem;
+font: 13px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+.pnr-entry { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:.65rem; }
+#riskGauge { display:grid; place-items:center; width:3.1rem; height:2.65rem; box-sizing:border-box;
+  border:1px solid #bbb; border-radius:4px; color:#444; background:#f4f4f4;
+  font-size:1.25rem; font-weight:700; }
+#riskGauge[data-band] { border:3px solid var(--gauge-colour);
+  background:color-mix(in srgb, var(--gauge-colour) 18%, white);
+  box-shadow:0 0 .55rem var(--gauge-colour); }
+#riskGauge[data-band="low"] { --gauge-colour:#2e7d32; }
+#riskGauge[data-band="medium"] { --gauge-colour:#ffd28a; }
+#riskGauge[data-band="high"] { --gauge-colour:#f47738; }
+#riskGauge[data-band="interdict"] { --gauge-colour:#d4351c; }
+#raw { min-height:2.65rem; height:2.65rem; resize:none; }
+input[type="text"], select { width:100%; box-sizing:border-box;
+background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; padding:0.45rem 0.55rem; }
+fieldset { border-color:var(--milo-line);
+  border-radius:12px;
+  background:var(--milo-panel); }
+.container > fieldset { box-shadow:0 4px 12px rgb(41 103 160 / 8%); }
+legend { color:var(--milo-ink); }
+.pnr-heading { display:flex; justify-content:space-between; align-items:baseline; gap:.75rem; width:100%; box-sizing:border-box; }
+textarea, input[type="text"], select, .email-field { color:var(--milo-ink);
+  border-color:var(--milo-line);
+  border-radius:8px;
+  background:var(--milo-field); }
+#riskGauge { border-radius:8px; }
+#pnrPanel, #checklistBox{min-inline-size:0;margin:.35rem 0 .65rem;padding:.6rem .8rem .75rem}.pnr-heading{padding:0 .25rem}.pnr-heading span{text-align:right}#raw{margin:0;padding:.6rem .7rem;resize:none;max-height:2.65rem;overflow:auto}.controls{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.5rem;margin-top:.55rem}.controls label{font-weight:700}#passenger{min-width:0}#proceed{white-space:nowrap}#checklistBox>fieldset{margin:0;padding:0;border:0;background:transparent}#checklistBox>fieldset+fieldset{border-top:1px solid var(--milo-line-soft);margin-top:.45rem;border-radius:0}</style>
 </head>
-<body><main>
-<fieldset id="pnrPanel"><legend><label for="raw">PNR Push Data</label><span>Offshore Risk Indicators</span></legend>
-<div class="pnr-entry"><output id="riskGauge" aria-label="Offshore indicator score" title="Offshore indicator score">&#8212;</output><textarea id="raw" rows="1" autocomplete="off" spellcheck="false" placeholder="Copy and paste PNR here"></textarea></div>
-<div class="controls"><label for="passenger">Passenger</label><select id="passenger" disabled></select><button id="proceed" type="button">Proceed to POI</button></div>
+<body><main class="container">
+<fieldset id="pnrPanel"><legend class="pnr-heading"><label for="raw">PNR Push Data</label><span>Offshore Risk Indicators</span></legend>
+<div class="pnr-entry"><output id="riskGauge" aria-label="Offshore indicator score" title="Offshore indicator score">&#8212;</output><textarea id="raw" rows="1" spellcheck="false" autocomplete="off" placeholder="Copy and paste PNR here"></textarea></div>
+<div class="controls"><label for="passenger">Passenger</label><select id="passenger" disabled></select><button type="button" id="proceed">Proceed to POI</button></div>
 <span id="engineStatus" hidden></span><p id="parseNotice" role="status"></p><p id="popupNotice" role="status"></p></fieldset>
-<fieldset id="checklistBox" aria-label="Indicators"><fieldset id="manualChecklist" disabled><section class="indicator-group"><h3>Manual selection</h3>
-<div class="offshore-grid">
-<label class="offshore-option"><input type="checkbox" value="45"> Baggage - Excessive</label>
-<label class="offshore-option"><input type="checkbox" value="6"> Baggage - Zero or Low</label>
-<label class="offshore-option"><input type="checkbox" value="61"> Immigration history NZ - Adverse</label>
-<label class="offshore-option"><input type="checkbox" value="81"> Immigration history NZ - Suspicious</label>
-<label class="offshore-option"><input type="checkbox" value="72"> Passport - asylum fraud doc AT BE CA DK ES FR GB GR ID IL IT NL OM PT SE</label>
-<label class="offshore-option"><input type="checkbox" value="76"> Passport - asylum genuine doc BG BH CZ FJ HU KW PK RO SA ZA TR LK</label>
-<label class="offshore-option"><input type="checkbox" value="28"> Passport - fraud doc, non asylum BR CN HK IN KR MO MX MY PH TW</label>
-<label class="offshore-option"><input type="checkbox" value="83"> Immigration history foreign government - Adverse/Suspicious</label>
-<label class="offshore-option"><input type="checkbox" value="60"> Group travel - late joiner</label>
-<label class="offshore-option"><input type="checkbox" value="13"> Group travel non tour group</label>
-<label class="offshore-option"><input type="checkbox" value="5"> No known travel to NZ before</label>
-<label class="offshore-option"><input type="checkbox" value="47"> No Show</label>
-<label class="offshore-option"><input type="checkbox" value="79"> Open source search - Information adverse or suspicious</label>
-<label class="offshore-option"><input type="checkbox" value="8"> Risk travel agent</label>
-<label class="offshore-option"><input type="checkbox" value="64"> Tickets - confirmed or suspected credit card fraud</label>
-<label class="offshore-option"><input type="checkbox" value="27"> Tickets - purchase location different to passport</label>
-<label class="offshore-option"><input type="checkbox" value="25"> Unconventional name for passport held</label>
-<label class="offshore-option"><input type="checkbox" value="15"> Unusual route</label>
-</div></section></fieldset>
-<fieldset id="autoChecklist" disabled><section class="indicator-group"><h3>Can be auto-selected</h3>
-<div class="offshore-grid">
-<label class="offshore-option"><input type="checkbox" value="4"> Long stay 2+ months</label>
-<label class="offshore-option"><input type="checkbox" value="14"> Short stay under 14 days</label>
-<label class="offshore-option"><input type="checkbox" value="2"> Tickets - recently purchased 0-4 days</label>
-<label class="offshore-option"><input type="checkbox" value="77"> Tickets - recently purchased 5-14 days</label>
-<label class="offshore-option"><input type="checkbox" value="7"> Age - Higher risk 20-45</label>
-<label class="offshore-option"><input type="checkbox" value="32"> Gender - Male</label>
-<label class="offshore-option"><input type="checkbox" value="48"> Go Show</label>
-<label class="offshore-option"><input type="checkbox" value="9"> Passport - recently issued</label>
-<label class="offshore-option"><input type="checkbox" value="73"> Port of departure - Not travelling ex EU, North America or Australia</label>
-<label class="offshore-option"><input type="checkbox" value="1"> Port of departure different to nationality</label>
-<label class="offshore-option"><input type="checkbox" value="3"> Solo travel</label>
-<label class="offshore-option"><input type="checkbox" value="49"> Split PNR</label>
-<label class="offshore-option"><input type="checkbox" value="12"> Tickets - booked by third party</label>
-<label class="offshore-option"><input type="checkbox" value="10"> Tickets - cash</label>
-<label class="offshore-option"><input type="checkbox" value="75"> Tickets - Economy class</label>
-<label class="offshore-option"><input type="checkbox" value="74"> Tickets - multiple bookings, cancellations or changes</label>
-<label class="offshore-option"><input type="checkbox" value="19"> Tickets - open</label>
-<label class="offshore-option"><input type="checkbox" value="56"> Tickets - return/onward flights on different carrier or no apparent OWT</label>
-</div></section></fieldset></fieldset></main>
+<fieldset id="checklistBox" aria-label="Indicators"><fieldset id="manualChecklist" disabled><section class="offshore-section" aria-label="Manual selection">
+  <h3>Manual selection</h3>
+  <div class="offshore-grid">
+    <label class="offshore-option" title="Overall checked baggage weight appears excessive for the number of travellers on the PNR and the intended length of stay."><input type="checkbox" value="45" data-order="1" data-score="2" aria-description="Overall checked baggage weight appears excessive for the number of travellers on the PNR and the intended length of stay."> Baggage - Excessive</label>
+    <label class="offshore-option" title="No checked baggage, or overall checked baggage weight appears low for the number of travellers on the PNR and the length of stay. The reference notes an association with asylum claims and boarding-pass swaps."><input type="checkbox" value="6" data-order="2" data-score="6" aria-description="No checked baggage, or overall checked baggage weight appears low for the number of travellers on the PNR and the length of stay. The reference notes an association with asylum claims and boarding-pass swaps."> Baggage - Zero or Low</label>
+    <label class="offshore-option" title="Adverse New Zealand immigration history, such as an alert, warning, declined application, or other adverse outcome. Mutually exclusive with suspicious New Zealand immigration history."><input type="checkbox" value="61" data-order="8" data-score="8" aria-description="Adverse New Zealand immigration history, such as an alert, warning, declined application, or other adverse outcome. Mutually exclusive with suspicious New Zealand immigration history."> Immigration history NZ - Adverse</label>
+    <label class="offshore-option" title="Suspicious New Zealand immigration history, such as suspicious travel, association with adversely recorded contacts, limited study progress, or previous section 61 applications. Mutually exclusive with adverse New Zealand immigration history."><input type="checkbox" value="81" data-order="9" data-score="5" aria-description="Suspicious New Zealand immigration history, such as suspicious travel, association with adversely recorded contacts, limited study progress, or previous section 61 applications. Mutually exclusive with adverse New Zealand immigration history."> Immigration history NZ - Suspicious</label>
+    <label class="offshore-option" title="Passport types known to have been used fraudulently, counterfeited, altered, or used by impostors in international travel by asylum seekers."><input type="checkbox" value="72" data-order="14" data-score="2" aria-description="Passport types known to have been used fraudulently, counterfeited, altered, or used by impostors in international travel by asylum seekers."> Passport - asylum fraud doc AT BE CA DK ES FR GB GR ID IL IT NL OM PT SE</label>
+    <label class="offshore-option" title="Genuine passports commonly seen in asylum-related travel to New Zealand. The reference includes Kuwait Article 17 documents."><input type="checkbox" value="76" data-order="15" data-score="2" aria-description="Genuine passports commonly seen in asylum-related travel to New Zealand. The reference includes Kuwait Article 17 documents."> Passport - asylum genuine doc BG BH CZ FJ HU KW PK RO SA ZA TR LK</label>
+    <label class="offshore-option" title="Passport types identified in the reference as commonly counterfeited or fraudulently obtained, with border asylum claims less commonly associated."><input type="checkbox" value="28" data-order="16" data-score="2" aria-description="Passport types identified in the reference as commonly counterfeited or fraudulently obtained, with border asylum claims less commonly associated."> Passport - fraud doc, non asylum BR CN HK IN KR MO MX MY PH TW</label>
+    <label class="offshore-option" title="Adverse or suspicious information obtained from foreign government agencies or overseas jurisdictions."><input type="checkbox" value="83" data-order="7" data-score="5" aria-description="Adverse or suspicious information obtained from foreign government agencies or overseas jurisdictions."> Immigration history foreign government - Adverse/Suspicious</label>
+    <label class="offshore-option" title="A passenger travelling as part of a tour group who joined the group late."><input type="checkbox" value="60" data-order="5" data-score="3" aria-description="A passenger travelling as part of a tour group who joined the group late."> Group travel - late joiner</label>
+    <label class="offshore-option" title="Two or more passengers travelling together outside a formal tour group. They may be on separate or joint PNRs."><input type="checkbox" value="13" data-order="6" data-score="1" aria-description="Two or more passengers travelling together outside a formal tour group. They may be on separate or joint PNRs."> Group travel non tour group</label>
+    <label class="offshore-option" title="The person has never previously travelled to New Zealand."><input type="checkbox" value="5" data-order="11" data-score="2" aria-description="The person has never previously travelled to New Zealand."> No known travel to NZ before</label>
+    <label class="offshore-option" title="A passenger has a ticket to travel but failed to check in or board."><input type="checkbox" value="47" data-order="12" data-score="4" aria-description="A passenger has a ticket to travel but failed to check in or board."> No Show</label>
+    <label class="offshore-option" title="Information from open sources is adverse or suspicious."><input type="checkbox" value="79" data-order="13" data-score="4" aria-description="Information from open sources is adverse or suspicious."> Open source search - Information adverse or suspicious</label>
+    <label class="offshore-option" title="A travel agent listed in the CMS Risk Travel Agents template."><input type="checkbox" value="8" data-order="20" data-score="5" aria-description="A travel agent listed in the CMS Risk Travel Agents template."> Risk travel agent</label>
+    <label class="offshore-option" title="Confirmed or suspected credit-card fraud based on airline information or evidence of repeated transaction failures."><input type="checkbox" value="64" data-order="26" data-score="5" aria-description="Confirmed or suspected credit-card fraud based on airline information or evidence of repeated transaction failures."> Tickets - confirmed or suspected credit card fraud</label>
+    <label class="offshore-option" title="The ticket was purchased in a different location from the country of the passport."><input type="checkbox" value="27" data-order="30" data-score="4" aria-description="The ticket was purchased in a different location from the country of the passport."> Tickets - purchase location different to passport</label>
+    <label class="offshore-option" title="An unconventional name for the passport held may be relevant to asylum and bona fide checks. The reference notes it may identify nationals born outside their country of citizenship."><input type="checkbox" value="25" data-order="34" data-score="4" aria-description="An unconventional name for the passport held may be relevant to asylum and bona fide checks. The reference notes it may identify nationals born outside their country of citizenship."> Unconventional name for passport held</label>
+    <label class="offshore-option" title="A travel route that appears illogical, impractical, or otherwise unusual."><input type="checkbox" value="15" data-order="35" data-score="3" aria-description="A travel route that appears illogical, impractical, or otherwise unusual."> Unusual route</label>
+  </div>
+</section></fieldset>
+<fieldset id="autoChecklist" disabled><section class="offshore-section" aria-label="Can be auto-selected">
+  <h3>Can be auto-selected</h3>
+  <div class="offshore-grid">
+    <label class="offshore-option" title="Intended stay based on the PNR is longer than two months."><input type="checkbox" value="4" data-order="10" data-score="3" aria-description="Intended stay based on the PNR is longer than two months."> Long stay 2+ months</label>
+    <label class="offshore-option" title="The intended stay is 14 days or less."><input type="checkbox" value="14" data-order="21" data-score="3" aria-description="The intended stay is 14 days or less."> Short stay under 14 days</label>
+    <label class="offshore-option" title="The ticket was purchased within four days of travel commencing. MyPOI uses the booking creation date."><input type="checkbox" value="2" data-order="31" data-score="9" aria-description="The ticket was purchased within four days of travel commencing. MyPOI uses the booking creation date."> Tickets - recently purchased 0-4 days</label>
+    <label class="offshore-option" title="The ticket was purchased between five and fourteen days before travel commences. MyPOI uses the booking creation date."><input type="checkbox" value="77" data-order="32" data-score="7" aria-description="The ticket was purchased between five and fourteen days before travel commences. MyPOI uses the booking creation date."> Tickets - recently purchased 5-14 days</label>
+    <label class="offshore-option" title="Age bracket covering the majority of risk passengers previously encountered."><input type="checkbox" value="7" data-order="0" data-score="1" aria-description="Age bracket covering the majority of risk passengers previously encountered."> Age - Higher risk 20-45</label>
+    <label class="offshore-option" title="Gender covering the majority of risk passengers previously encountered."><input type="checkbox" value="32" data-order="3" data-score="1" aria-description="Gender covering the majority of risk passengers previously encountered."> Gender - Male</label>
+    <label class="offshore-option" title="A passenger who buys a ticket at the airport ticket counter on the day of travel. MyPOI uses same-day booking as a proxy."><input type="checkbox" value="48" data-order="4" data-score="5" aria-description="A passenger who buys a ticket at the airport ticket counter on the day of travel. MyPOI uses same-day booking as a proxy."> Go Show</label>
+    <label class="offshore-option" title="A passport issued less than a month ago. MyPOI estimates issue from expiry using a 10-year validity period when the PNR has expiry only."><input type="checkbox" value="9" data-order="17" data-score="2" aria-description="A passport issued less than a month ago. MyPOI estimates issue from expiry using a 10-year validity period when the PNR has expiry only."> Passport - recently issued</label>
+    <label class="offshore-option" title="The reference identifies departures outside the EU, North America, or Australia under this indicator."><input type="checkbox" value="73" data-order="18" data-score="2" aria-description="The reference identifies departures outside the EU, North America, or Australia under this indicator."> Port of departure - Not travelling ex EU, North America or Australia</label>
+    <label class="offshore-option" title="A departure country on the confirmed inbound journey differs from the passport nationality. MyPOI checks the origin and confirmed connections."><input type="checkbox" value="1" data-order="19" data-score="8" aria-description="A departure country on the confirmed inbound journey differs from the passport nationality. MyPOI checks the origin and confirmed connections."> Port of departure different to nationality</label>
+    <label class="offshore-option" title="Travelling alone."><input type="checkbox" value="3" data-order="22" data-score="1" aria-description="Travelling alone."> Solo travel</label>
+    <label class="offshore-option" title="The passenger appears to travel alone on one PNR, but a linked, otherwise matching PNR suggests they may be travelling with someone."><input type="checkbox" value="49" data-order="23" data-score="3" aria-description="The passenger appears to travel alone on one PNR, but a linked, otherwise matching PNR suggests they may be travelling with someone."> Split PNR</label>
+    <label class="offshore-option" title="A third party booked or paid for the ticket. The reference gives a credit-card name differing from the passenger or contact details as an example."><input type="checkbox" value="12" data-order="24" data-score="3" aria-description="A third party booked or paid for the ticket. The reference gives a credit-card name differing from the passenger or contact details as an example."> Tickets - booked by third party</label>
+    <label class="offshore-option" title="Ticket purchased with cash."><input type="checkbox" value="10" data-order="25" data-score="3" aria-description="Ticket purchased with cash."> Tickets - cash</label>
+    <label class="offshore-option" title="The passenger is seated in Economy class."><input type="checkbox" value="75" data-order="27" data-score="1" aria-description="The passenger is seated in Economy class."> Tickets - Economy class</label>
+    <label class="offshore-option" title="Evidence of multiple bookings or cancellations, or changes to dates or sectors in the booking."><input type="checkbox" value="74" data-order="28" data-score="2" aria-description="Evidence of multiple bookings or cancellations, or changes to dates or sectors in the booking."> Tickets - multiple bookings, cancellations or changes</label>
+    <label class="offshore-option" title="A ticket with an open, unspecified return date."><input type="checkbox" value="19" data-order="29" data-score="3" aria-description="A ticket with an open, unspecified return date."> Tickets - open</label>
+    <label class="offshore-option" title="One-way ticket only, or a return ticket on a separate PNR."><input type="checkbox" value="56" data-order="33" data-score="3" aria-description="One-way ticket only, or a return ticket on a separate PNR."> Tickets - return/onward flights on different carrier or no apparent OWT</label>
+  </div>
+</section></fieldset></fieldset></main>
+<script id="localAgeWorker" type="text/plain">
+'use strict';
+(function workerEntry() {
+  const engine = globalThis.MyPOIEngine;
+  if (!engine || !['parse','tokenize','readTVL','derive','route','pretty','dateParts','localInstant','contacts','fillTemplate']
+      .every(name => typeof engine[name] === 'function')) throw Error('Invalid engine API');
+
+  const calendarDay = ({y,m,d}) => Date.UTC(y,m-1,d);
+  const cancelled = new Set(['XX','HX','UN','UC','NO']);
+  const activeFlights = book => book.flights.filter(flight => !cancelled.has(flight.status));
+  // Published Economy booking classes for carriers serving New Zealand.
+  // A published subset is intentional. Unmapped classes stay for manual review.
+  const economyClasses = {
+    AA:'Y B H K M L V G S N Q O',
+    AC:'Y B M U H L K Q V W S T',
+    CA:'Y B M U H Q V W S T L K P',
+    CX:'Y B H K M L V S N Q O',
+    EK:'V T L Q S K U B M R X Y',
+    FJ:'Y B H K L W V S N Q O T G R',
+    MH:'Y B H K M L V S N Q O',
+    NZ:'Y B M H Q V W T L S G K',
+    QF:'X E N O Q G K L M S V B H Y',
+    QR:'Y B H K M L V N S W O T Q',
+    SQ:'K V N Q W H M E B Y',
+    UA:'Y B E G H K L M Q S T U V W',
+    VA:'Y B W H K L R E O N V P Q T I S',
+  };
+  const isNzAirport = (code, air) => air.airports[code]?.country === 'NZ' || air.nzCodes.includes(code);
+  // UN M49 ISO crosswalk and a conservative subset for departure outside the named regions.
+  const passportCountryCodes = Object.fromEntries([
+    'AD:AND AE:ARE AF:AFG AG:ATG AI:AIA AL:ALB AM:ARM AO:AGO AQ:ATA AR:ARG AS:ASM AT:AUT',
+    'AU:AUS AW:ABW AX:ALA AZ:AZE BA:BIH BB:BRB BD:BGD BE:BEL BF:BFA BG:BGR BH:BHR BI:BDI',
+    'BJ:BEN BL:BLM BM:BMU BN:BRN BO:BOL BQ:BES BR:BRA BS:BHS BT:BTN BV:BVT BW:BWA BY:BLR',
+    'BZ:BLZ CA:CAN CC:CCK CD:COD CF:CAF CG:COG CH:CHE CI:CIV CK:COK CL:CHL CM:CMR CN:CHN',
+    'CO:COL CR:CRI CU:CUB CV:CPV CW:CUW CX:CXR CY:CYP CZ:CZE DE:DEU DJ:DJI DK:DNK DM:DMA',
+    'DO:DOM DZ:DZA EC:ECU EE:EST EG:EGY EH:ESH ER:ERI ES:ESP ET:ETH FI:FIN FJ:FJI FK:FLK',
+    'FM:FSM FO:FRO FR:FRA GA:GAB GB:GBR GD:GRD GE:GEO GF:GUF GG:GGY GH:GHA GI:GIB GL:GRL',
+    'GM:GMB GN:GIN GP:GLP GQ:GNQ GR:GRC GS:SGS GT:GTM GU:GUM GW:GNB GY:GUY HK:HKG HM:HMD',
+    'HN:HND HR:HRV HT:HTI HU:HUN ID:IDN IE:IRL IL:ISR IM:IMN IN:IND IO:IOT IQ:IRQ IR:IRN',
+    'IS:ISL IT:ITA JE:JEY JM:JAM JO:JOR JP:JPN KE:KEN KG:KGZ KH:KHM KI:KIR KM:COM KN:KNA',
+    'KP:PRK KR:KOR KW:KWT KY:CYM KZ:KAZ LA:LAO LB:LBN LC:LCA LI:LIE LK:LKA LR:LBR LS:LSO',
+    'LT:LTU LU:LUX LV:LVA LY:LBY MA:MAR MC:MCO MD:MDA ME:MNE MF:MAF MG:MDG MH:MHL MK:MKD',
+    'ML:MLI MM:MMR MN:MNG MO:MAC MP:MNP MQ:MTQ MR:MRT MS:MSR MT:MLT MU:MUS MV:MDV MW:MWI',
+    'MX:MEX MY:MYS MZ:MOZ NA:NAM NC:NCL NE:NER NF:NFK NG:NGA NI:NIC NL:NLD NO:NOR NP:NPL',
+    'NR:NRU NU:NIU NZ:NZL OM:OMN PA:PAN PE:PER PF:PYF PG:PNG PH:PHL PK:PAK PL:POL PM:SPM',
+    'PN:PCN PR:PRI PS:PSE PT:PRT PW:PLW PY:PRY QA:QAT RE:REU RO:ROU RS:SRB RU:RUS RW:RWA',
+    'SA:SAU SB:SLB SC:SYC SD:SDN SE:SWE SG:SGP SH:SHN SI:SVN SJ:SJM SK:SVK SL:SLE SM:SMR',
+    'SN:SEN SO:SOM SR:SUR SS:SSD ST:STP SV:SLV SX:SXM SY:SYR SZ:SWZ TC:TCA TD:TCD TF:ATF',
+    'TG:TGO TH:THA TJ:TJK TK:TKL TL:TLS TM:TKM TN:TUN TO:TON TR:TUR TT:TTO TV:TUV TZ:TZA',
+    'UA:UKR UG:UGA UM:UMI US:USA UY:URY UZ:UZB VA:VAT VC:VCT VE:VEN VG:VGB VI:VIR VN:VNM',
+    'VU:VUT WF:WLF WS:WSM YE:YEM YT:MYT ZA:ZAF ZM:ZMB ZW:ZWE',
+  ].join(' ').split(' ').map(pair => pair.split(':')));
+  const knownNationalityCodes = new Set(Object.values(passportCountryCodes));
+  const outsideDepartureRegions = new Set([
+    'AE AF AM AO AR AS AZ BD BF BH BI BJ BN BO BR BT BW CD CF CG CI CL CM CN CO',
+    'CV DJ DZ EC EG EH ER ET FJ FM GA GE GH GM GN GQ GU GW GY HK ID IL IN IQ IR',
+    'JO JP KE KG KH KI KM KP KR KW KZ LA LB LK LR LS LY MA MG MH ML MM MN MO MP',
+    'MR MU MV MW MY MZ NA NE NG NP NR NZ OM PE PG PH PK PS PW PY QA RW SA SB SC',
+    'SD SG SL SN SO SR SS ST SY SZ TD TG TH TJ TL TM TN TO TV TZ UG UM UY UZ VE',
+    'VN VU WS YE ZA ZM ZW',
+  ].join(' ').split(' '));
+
+  function matchesPushedFlight(flight, segments, includeOperatingFlight = false) {
+    if (!flight.depDate) return false;
+    const start = segments.findLastIndex(segment => segment.index < flight.index && segment.tag === 'UNH');
+    if (start < 0 || segments[start].c[1]?.[0] !== 'PNRGOV') return false;
+    const end = segments.findIndex((segment, index) => index > start &&
+      ['SRC','UNH','UNT','UNZ'].includes(segment.tag));
+    if (end < 0 || segments[end].tag !== 'SRC' || segments[end].index >= flight.index) return false;
+    const headers = segments.slice(start + 1, end).filter(segment => segment.tag === 'TVL');
+    if (headers.length !== 1) return false;
+    const header = engine.readTVL(headers[0], flight.depDate.y);
+    const number = value => value.replace(/^0+(?=\d)/, '');
+    return Boolean(header && header.dep === flight.dep && header.arr === flight.arr &&
+      ((header.carrier === flight.carrier && number(header.flight) === number(flight.flight)) ||
+       (includeOperatingFlight && flight.operatingCarrier === header.carrier &&
+        flight.operatingFlight && number(header.flight) === number(flight.operatingFlight))) &&
+      header.depDate?.key === flight.depDate.key &&
+      (!header.depTime || header.depTime === flight.depTime) &&
+      (!header.arrDate || header.arrDate.key === flight.arrDate?.key));
+  }
+
+  function recordedOperator(flight) {
+    return flight.operatingCarrier || (flight.operatingFlight ? '' : flight.carrier);
+  }
+
+  function confirmedInboundPath(book, arrival, {airports,nzCodes}) {
+    if (!arrival) return [];
+    const trip = engine.route(book, airports, nzCodes);
+    if (trip.arrival?.index !== arrival.index ||
+        trip.warnings.includes('Itinerary is disconnected; check origin and transit ports.') ||
+        !trip.path.every(leg => leg.status === 'HK' && Number.isFinite(leg.instant))) return [];
+    return trip.path;
+  }
+
+  function confirmedPlaces(flight, sourceByIndex, includeOperatingFlight = false) {
+    let index = flight.index + 1;
+    const supplement = sourceByIndex.get(index);
+    if (includeOperatingFlight && supplement?.tag === 'TVL' &&
+        !supplement.c[1]?.[0] && !supplement.c[2]?.[0] &&
+        flight.operatingFlight && supplement.c[4]?.[0] === flight.operatingFlight) index++;
+    if (sourceByIndex.get(index)?.tag === 'TRA') index++;
+    const rpi = sourceByIndex.get(index);
+    const quantity = rpi?.c[0]?.[0] ?? '';
+    return rpi?.tag === 'RPI' && rpi.c[1]?.[0] === 'HK' && /^\d+$/.test(quantity)
+      ? Number(quantity) : null;
+  }
+
+  function sharedConfirmedArrival(book, air, segments, sourceByIndex) {
+    const {passengers} = book;
+    if (passengers.length < 2 ||
+        book.warnings.includes('An open, non-air or incomplete travel segment needs manual review.') ||
+        !passengers.every(pax => ['A','C'].includes(pax.type) && pax.ref) ||
+        new Set(passengers.map(pax => pax.ref)).size !== passengers.length) return null;
+
+    // The pushed leg must have a confirmed place for every identified traveller.
+    const arrivals = activeFlights(book).filter(flight => flight.status === 'HK' && flight.arrDate &&
+      !isNzAirport(flight.dep, air) && isNzAirport(flight.arr, air) &&
+      matchesPushedFlight(flight, segments, true));
+    if (arrivals.length !== 1) return null;
+    const [arrival] = arrivals;
+    return confirmedPlaces(arrival, sourceByIndex, true) === passengers.length ? arrival : null;
+  }
+
+  function hasRepeatedCancellations(book) {
+    const key = leg => [leg.dep,leg.arr,leg.depDate?.key,leg.depTime,
+      leg.operatingCarrier || leg.carrier,leg.operatingFlight || leg.flight].join('|');
+    const live = new Set(activeFlights(book).map(key));
+    const cancelledLegs = book.flights.filter(leg =>
+      ['HX','XX'].includes(leg.status) && leg.depDate && !live.has(key(leg)));
+    return new Set(cancelledLegs.map(key)).size >= 2;
+  }
+
+  function noApparentOnward(book, air, segments, confirmedArrival) {
+    if (!confirmedArrival || segments[0]?.tag !== 'UNB' || segments.at(-1)?.tag !== 'UNZ') return false;
+    const passengerIndex = book.passengers[0]?.index;
+    const message = segments.findLastIndex(segment => segment.index < passengerIndex && segment.tag === 'UNH');
+    if (message < 0 || segments[message].c[1]?.[0] !== 'PNRGOV') return false;
+    const end = segments.slice(message + 1).find(segment => segment.tag === 'UNT' || segment.tag === 'UNH');
+    if (end?.tag !== 'UNT' || end.index < passengerIndex) return false;
+    return !activeFlights(book).some(leg => isNzAirport(leg.dep, air) &&
+      air.airports[leg.arr] && !isNzAirport(leg.arr, air));
+  }
+
+  function bookedItinerary(book, air, segments, sourceByIndex) {
+    // The parser does not link each flight segment to an individual member of a group.
+    if (book.passengers.length !== 1 ||
+        book.warnings.includes('An open, non-air or incomplete travel segment needs manual review.')) return {};
+    const {airports} = air;
+    const nz = code => isNzAirport(code, air);
+    const flights = activeFlights(book);
+    const entries = flights.filter(flight => !nz(flight.dep) && nz(flight.arr));
+    const exits = flights.filter(flight => nz(flight.dep) && !nz(flight.arr));
+    const candidates = entries.filter(flight => flight.status === 'HK' && flight.arrDate &&
+      (entries.length === 1 || matchesPushedFlight(flight, segments)));
+    if (candidates.length !== 1) return {};
+    const [arrival] = candidates;
+    const arrivalDate = arrival.arrDate;
+    const oneConfirmedSeat = confirmedPlaces(arrival, sourceByIndex) === 1;
+    const facts = {arrivalDate, oneConfirmedSeat, inbound:arrival};
+    const arrived = engine.localInstant(arrivalDate, arrival.arrTime, airports[arrival.arr]?.tz).ms;
+    if (!Number.isFinite(arrived)) return facts;
+    const departureInstant = flight => engine.localInstant(flight.depDate, flight.depTime, airports[flight.dep]?.tz).ms;
+    let visitExits = exits;
+    let visitLegs;
+    if (entries.length > 1) {
+      const otherArrivals = entries.filter(flight => flight !== arrival).map(flight => ({
+        flight,
+        arrival:engine.localInstant(flight.arrDate, flight.arrTime, airports[flight.arr]?.tz).ms,
+      }));
+      if (otherArrivals.some(({arrival}) => !Number.isFinite(arrival)) ||
+          !exits.every(flight => Number.isFinite(departureInstant(flight)))) return facts;
+      const laterDepartures = otherArrivals.filter(({arrival}) => arrival > arrived)
+        .map(({flight}) => departureInstant(flight));
+      if (!laterDepartures.length || !laterDepartures.every(Number.isFinite)) return facts;
+      const nextTrip = Math.min(...laterDepartures);
+      visitExits = exits.filter(flight => {
+        const departure = departureInstant(flight);
+        return departure > arrived && departure < nextTrip;
+      });
+      const [exit] = visitExits;
+      if (visitExits.length === 1 && exit.status === 'HK') {
+        const domestic = flights.filter(flight => nz(flight.dep) && nz(flight.arr));
+        if (domestic.every(flight => Number.isFinite(departureInstant(flight)))) {
+          const end = departureInstant(exit);
+          visitLegs = [arrival, ...domestic.filter(flight => {
+            const departure = departureInstant(flight);
+            return departure >= arrived && departure < end;
+          }), exit];
+        }
+      }
+    }
+    const [onward] = visitExits;
+    if (visitExits.length !== 1 || onward.status !== 'HK' || !onward.depDate) return facts;
+    const departed = engine.localInstant(onward.depDate, onward.depTime, airports[onward.dep]?.tz).ms;
+    if (!Number.isFinite(departed) || departed <= arrived) return facts;
+    const threshold = new Date(Date.UTC(arrivalDate.y, arrivalDate.m + 1, 1));
+    const lastDay = new Date(Date.UTC(threshold.getUTCFullYear(), threshold.getUTCMonth() + 1, 0)).getUTCDate();
+    threshold.setUTCDate(Math.min(arrivalDate.d, lastDay));
+    const onwardDay = calendarDay(onward.depDate);
+    return {
+      ...facts,
+      visitLegs,
+      stayDays:(onwardDay - calendarDay(arrivalDate)) / 86400000,
+      longerThanTwoMonths:onwardDay > threshold.getTime(),
+      differentCarrier: /^[A-Z0-9]{2}$/.test(recordedOperator(arrival)) &&
+        /^[A-Z0-9]{2}$/.test(recordedOperator(onward)) &&
+        arrival.carrier !== onward.carrier && recordedOperator(arrival) !== recordedOperator(onward),
+    };
+  }
+
+  function recentlyIssuedPassport(expiryText, today) {
+    const expiry = engine.dateParts(expiryText, 'travel', today.y);
+    if (!expiry) return false;
+    // A ten-year validity period is the requested fallback when PNRGOV only provides expiry.
+    const issueYear = expiry.y - 10;
+    const lastDayOfIssueMonth = new Date(Date.UTC(issueYear, expiry.m, 0)).getUTCDate();
+    const issue = Date.UTC(issueYear, expiry.m - 1, Math.min(expiry.d,lastDayOfIssueMonth));
+    const lastDayOfPriorMonth = new Date(Date.UTC(today.y,today.m - 1,0)).getUTCDate();
+    const cutoff = Date.UTC(today.y,today.m - 2,Math.min(today.d,lastDayOfPriorMonth));
+    return issue > cutoff && issue <= calendarDay(today);
+  }
+
+  function documentFacts(pax, arrival, departures, today) {
+    const document = pax.details;
+    if (document.docType !== 'P' || !document.docNo ||
+        pax.type === 'IN' || ['MI','FI'].includes(document.sex)) return {};
+    const agrees = key => document[key] && pax.docs.every(item => !item[key] || item[key] === document[key]);
+    const male = document.sex === 'M' && agrees('sex');
+    const differentNationality = Boolean(agrees('nationality') &&
+      knownNationalityCodes.has(document.nationality) &&
+      departures.some(country => passportCountryCodes[country] &&
+        document.nationality !== passportCountryCodes[country]));
+    const recentPassport = Boolean(today && agrees('expiry') && recentlyIssuedPassport(document.expiry, today));
+    const facts = {male,differentNationality,recentPassport};
+    const birth = arrival && agrees('dob') && engine.dateParts(document.dob, 'birth', arrival.y);
+    if (!birth || calendarDay(birth) > calendarDay(arrival)) return facts;
+    const beforeBirthday = arrival.m < birth.m || (arrival.m === birth.m && arrival.d < birth.d);
+    return {...facts,ageOnArrival:arrival.y - birth.y - Number(beforeBirthday)};
+  }
+
+  function economyBooking(book, air, sourceByIndex, visitLegs) {
+    if (book.passengers.length !== 1) return false;
+    const localLegs = visitLegs ?? activeFlights(book).filter(flight => isNzAirport(flight.dep, air) || isNzAirport(flight.arr, air));
+    return localLegs.length > 0 && localLegs.every(flight => {
+      const segment = sourceByIndex.get(flight.index);
+      const reportedOperator = segment?.c[3]?.[1];
+      if (flight.status !== 'HK' || flight.carrier !== recordedOperator(flight) ||
+          segment?.tag !== 'TVL' || (reportedOperator && reportedOperator !== flight.carrier)) return false;
+      // Jetstar's published fleet has only Economy on these specific Airbus types.
+      if (flight.carrier === 'JQ') {
+        const equipment = sourceByIndex.get(flight.index + 1)?.tag === 'RPI'
+          ? sourceByIndex.get(flight.index + 2) : sourceByIndex.get(flight.index + 1);
+        return equipment?.tag === 'APD' && ['320','32N','321','32Q'].includes(equipment.c[0]?.[0]);
+      }
+      return economyClasses[flight.carrier]?.split(' ').includes(segment.c[4]?.[1]) === true;
+    });
+  }
+
+  function explicitItineraryMarkers(book, segments, bookingCount, air) {
+    if (bookingCount !== 1 || book.passengers.length !== 1) return {};
+    const start = segments.findIndex(segment => segment.index === book.passengers[0].index && segment.tag === 'TIF');
+    if (start < 0) return {};
+    const boundary = segments.findIndex((segment, index) => index > start &&
+      ['UNH','UNT','UNE','UNZ','SRC','ABI','SAC'].includes(segment.tag));
+    const relevant = segments.slice(start, boundary < 0 ? undefined : boundary);
+    const openTicket = relevant.some((segment, index) => {
+      if (segment.tag !== 'TVL' || segment.c[4]?.[0] !== 'OPEN') return false;
+      const following = relevant[index + 1];
+      if (following?.tag === 'RPI' && following.c[1]?.[0] !== 'HK') return false;
+      const origin = segment.c[1]?.[0], destination = segment.c[2]?.[0];
+      return origin !== destination && Boolean(air.airports[origin] && air.airports[destination]) &&
+        (isNzAirport(origin, air) || isNzAirport(destination, air));
+    });
+    const splitBooking = relevant.some((segment, index) => {
+      if (segment.tag !== 'EQN' || !/^[1-9]\d*$/.test(segment.c[0]?.[0] ?? '')) return false;
+      const next = relevant[index + 1];
+      return next?.tag === 'RCI' && next.c.some(([system, locator, kind]) =>
+        kind === 'P' && Boolean(locator) && book.locators.some(current =>
+          current.system === system && current.locator !== locator && current.type !== 'P'));
+    });
+    return {openTicket,splitBooking};
+  }
+
+  function bookingLeadDays(book, commencement) {
+    if (!commencement) return null;
+    const booking = engine.dateParts(book.bookingDate, 'travel', commencement.y);
+    if (!booking) return null;
+    const days = (calendarDay(commencement) - calendarDay(booking)) / 86400000;
+    return days >= 0 ? days : null;
+  }
+
+  function passengerTicketGroup(pax, segments) {
+    const start = segments.findIndex(segment => segment.index === pax.index && segment.tag === 'TIF');
+    if (start < 0) return [];
+    const boundary = segments.findIndex((segment,index) => index > start &&
+      ['TIF','TVL','SRC','UNH','UNT','UNZ','ABI','SAC'].includes(segment.tag));
+    const passengerGroup = segments.slice(start + 1, boundary < 0 ? undefined : boundary);
+    const tickets = passengerGroup.filter(segment => segment.tag === 'TKT');
+    if (tickets.length !== 1 || tickets[0].c.length !== 1 || !/^\d{13}$/.test(tickets[0].c[0]?.[0] ?? '')) return [];
+    return passengerGroup.slice(passengerGroup.indexOf(tickets[0]) + 1);
+  }
+
+  function nameWords(name) {
+    return String(name ?? '').normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase()
+      .replace(/[’']/g,'').match(/\p{L}+/gu)?.filter(word => !['MR','MRS','MS','MISS','MSTR','DR'].includes(word)) ?? [];
+  }
+
+  function hasThirdPartyPayer(passengers, ticketGroup) {
+    const names = passengers.map(pax => ({surname:nameWords(pax.surname), given:nameWords(pax.given)}));
+    if (names.some(name => !name.surname.length || !name.given.length)) return false;
+    const end = ticketGroup.findIndex(segment => !['DAT','MON','PTK','TXD'].includes(segment.tag));
+    if (end < 0) return false;
+    const [payment,sponsor] = ticketGroup.slice(end,end + 2);
+    if (payment?.tag !== 'FOP' || payment.c.length !== 1 ||
+        payment.c[0]?.[0] !== 'CC' || payment.c[0]?.[1] ||
+        sponsor?.tag !== 'IFT' || sponsor.c[0]?.[0] !== '4' || sponsor.c[0]?.[1] !== '43' ||
+        /[\d@]/.test(sponsor.c[1]?.[0] ?? '')) return false;
+    const payer = nameWords(sponsor.c[1]?.[0]);
+    if (payer.length < 2 || payer.some(word => word.length < 2)) return false;
+    return !names.some(({surname,given}) => surname.every(word => payer.includes(word)) &&
+      given.some(word => payer.includes(word) || payer.includes(word[0])));
+  }
+
+  function singleTicketForTraveller(book, segments, bookingCount) {
+    if (bookingCount !== 1 || book.passengers.length !== 1) return null;
+    const tickets = segments.filter(segment => segment.tag === 'TKT');
+    if (tickets.length !== 1) return null;
+    const [ticket] = tickets;
+    const [details] = ticket.c;
+    const travellerIndex = book.passengers[0].index;
+    const passengerSegments = segments.filter(segment => segment.index >= travellerIndex && segment.index < ticket.index);
+    if (passengerSegments[0]?.tag !== 'TIF' ||
+        passengerSegments.slice(1).some(segment => ['UNH','UNT','SRC','TIF','TVL','ABI','SAC'].includes(segment.tag))) return null;
+    if (ticket.c.length !== 1 || !/^\d{13}$/.test(details?.[0] ?? '') ||
+        details[1] !== 'T' || !['', '1'].includes(details[2] ?? '') || details.slice(3).some(Boolean)) return null;
+    return ticket;
+  }
+
+  function cashTicket(book, segments, ticket) {
+    if (!ticket || book.payments.length !== 1) return false;
+    const [composite] = book.payments;
+    const [payment] = composite;
+    if (composite.length !== 1 || payment?.[0] !== 'CA' || payment[1]) return false;
+    const amount = payment[2];
+    if (amount && (!/^\d+(\.\d+)?$/.test(amount) || Number(amount) <= 0)) return false;
+
+    // The current parser collects payment segments at booking level. Require a
+    // single ticket and the standard ticket/payment group before using one.
+    const payments = segments.filter(segment => segment.tag === 'FOP');
+    if (payments.length !== 1 || ticket.index >= payments[0].index) return false;
+    const [paymentSegment] = payments;
+    return segments
+      .filter(segment => segment.index > ticket.index && segment.index < paymentSegment.index)
+      .every(segment => ['MON','PTK','TXD','DAT'].includes(segment.tag));
+  }
+
+  addEventListener('message', ({data:{id, method, args}}) => {
+    try {
+      let result;
+      if (method === 'analyse') {
+        const [raw, context] = args;
+        const parsed = engine.parse(raw);
+        const segments = engine.tokenize(raw);
+        const sourceByIndex = new Map(segments.map(segment => [segment.index, segment]));
+        const auckland = new Intl.DateTimeFormat('en-GB',{timeZone:'Pacific/Auckland',day:'2-digit',month:'2-digit',year:'numeric'});
+        const today = engine.dateParts(auckland.format(new Date(context.now ?? Date.now())));
+        result = {warnings:parsed.warnings, bookings:parsed.bookings.map(book => {
+          const {arrivalDate, oneConfirmedSeat, stayDays, longerThanTwoMonths, differentCarrier, visitLegs, inbound} =
+            bookedItinerary(book, context.air, segments, sourceByIndex);
+          const sharedInbound = inbound ? null : sharedConfirmedArrival(book, context.air, segments, sourceByIndex);
+          const sharedArrival = sharedInbound?.arrDate;
+          const path = confirmedInboundPath(book, inbound ?? sharedInbound, context.air);
+          const departures = path.map(leg => context.air.airports[leg.dep]?.country);
+          const daysBeforeTravel = bookingLeadDays(book, path[0]?.depDate);
+          const markers = explicitItineraryMarkers(book, segments, parsed.bookings.length, context.air);
+          const singleTicket = singleTicketForTraveller(book, segments, parsed.bookings.length);
+          const solo = Boolean(oneConfirmedSeat && parsed.bookings.length === 1 && !markers.splitBooking &&
+            !segments.some(segment => segment.tag === 'TIF' && segment.c[0]?.[1] === 'G'));
+          return {
+            id:book.id, locator:book.locators[0]?.locator,
+            stayDays, longerThanTwoMonths, differentCarrier, solo,
+            repeatedCancellations:hasRepeatedCancellations(book),
+            noApparentOnward: noApparentOnward(book, context.air, segments, arrivalDate ?? sharedArrival),
+            outsideDepartureRegions:outsideDepartureRegions.has(departures[0]),
+            daysBeforeTravel,
+            economy: !markers.openTicket && economyBooking(book, context.air, sourceByIndex, visitLegs),
+            singleTicket: Boolean(singleTicket),
+            cash: cashTicket(book, segments, singleTicket),
+            ...markers,
+            passengers:book.passengers.map(pax => {
+              const ticketGroup = passengerTicketGroup(pax, segments);
+              return {
+              id:pax.id, surname:pax.surname, given:engine.pretty(pax.given), ref:pax.ref,
+              thirdPartyPayer:hasThirdPartyPayer(book.passengers, ticketGroup),
+              singlePassport:pax.details.docType === 'P' && Boolean(pax.details.docNo),
+              derived:engine.derive(book, pax, {...context, parseWarnings:parsed.warnings}),
+              documentFacts:documentFacts(pax, arrivalDate ?? (pax.type === 'A' ? sharedArrival : null), departures, today),
+              };
+            }),
+          };
+        })};
+      } else if (method === 'arrivalTime') {
+        const [date, time, airport, air] = args;
+        const zone = air.nzCodes.includes(airport) ? air.airports[airport]?.tz : '';
+        result = engine.localInstant(engine.dateParts(date), time, zone).ms ?? null;
+      } else if (method === 'email') {
+        const [templates, port, carrier, values] = args;
+        const record = engine.contacts(templates.contacts)[port + '|' + carrier];
+        if (!record?.to.length) result = null;
+        else {
+          const parts = engine.dateParts(values.dob, 'birth');
+          const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+          if (parts) values.dob = String(parts.d).padStart(2,'0') + '/' + months[parts.m-1] + '/' + parts.y;
+          values.al = record.name || carrier;
+          result = {to:record.to.join('; '), cc:record.cc.join('; '),
+            subject:engine.fillTemplate(templates.subject, values), body:engine.fillTemplate(templates.body, values)};
+        }
+      } else throw Error('Unsupported operation');
+      postMessage({id, result});
+    } catch {
+      postMessage({id, failed:true});
+    }
+  });
+  postMessage({ready:true});
+})();
+</script>
 <script>
 (() => {
 'use strict';
 const RELEASE_ROOT = 'https://raw.githubusercontent.com/x994910/pnr-lookups/';
-const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v5/mypoi-v5/review-latest.json';
+const RELEASE_POINTER = RELEASE_ROOT + 'mypoi-v5/mypoi-v5/engine-latest.json';
 const LOADER_VERSION = 1;
 const ENGINE_API = 1;
 const ASSETS = ['worker-entry.js','nationalities.json','airports.json'];
@@ -260,7 +711,9 @@ function loadRelease() {
       const files = Object.fromEntries(await Promise.all(names.map(async name =>
         [name, await readVerifiedAsset(manifest, name)])));
       configureLookups(files);
-      const engine = await openEngine(files[manifest.engine] + '\n;\n' + files['worker-entry.js']);
+      const workerSource = manifest.hashes['worker-entry.js'] === '2PkxcZyFwIMImEE79wHblQzzSOFeUhjh9VQZXLajhz252i7ZZSw5wLNkyvu9Y+/j'
+        ? document.getElementById('localAgeWorker').textContent : files['worker-entry.js'];
+      const engine = await openEngine(files[manifest.engine] + '\n;\n' + workerSource);
       activeRelease = {manifest, engine, files};
       $('engineStatus').textContent = 'Engine ' + manifest.version;
       return activeRelease;
@@ -275,7 +728,8 @@ const $ = id => document.getElementById(id);
 const state = { lookups:null, revision:0, records:new Map(), raw:null, current:null };
 const checklists = [$('manualChecklist'), $('autoChecklist')];
 const checkboxes = checklists.flatMap(list => [...list.querySelectorAll('input[type="checkbox"]')]);
-const checklistConflicts = [['45','6'],['61','81'],['14','4'],['2','77']];
+const ticketDatePair = ["2","77"];
+  const offshoreConflicts = [["45","6"],["61","81"],["14","4"],ticketDatePair];
 function configureLookups(files) {
   const nat = JSON.parse(files['nationalities.json']), air = JSON.parse(files['airports.json']);
   if (nat.schemaVersion !== 1 || !Array.isArray(nat.options) || !nat.codes || !nat.aliases ||
@@ -284,68 +738,68 @@ function configureLookups(files) {
 }
 function makeRecord(pax, book) {
   const selected = new Map();
-  if (pax.documentFacts.male) selected.set('32', 'prefilled');
-  const age = pax.documentFacts.ageOnArrival;
-  if (Number.isInteger(age) && age >= 20 && age <= 45) selected.set('7', 'prefilled');
-  if (book.atLeastTwoMonths) selected.set('4', 'prefilled');
-  if (book.outsideDepartureRegions) selected.set('73', 'prefilled');
-  if (pax.documentFacts.differentNationality) selected.set('1', 'prefilled');
-  if (book.solo) selected.set('3', 'prefilled');
-  if (book.cash) selected.set('10', 'prefilled');
-  if (book.economy) selected.set('75', 'prefilled');
-  if (book.openTicket) selected.set('19', 'prefilled');
+      if (pax.documentFacts.male) selected.set('32', 'prefilled');
+      const age = pax.documentFacts.ageOnArrival;
+      if (Number.isInteger(age) && age >= 20 && age <= 45) selected.set('7', 'prefilled');
+      if (book.longerThanTwoMonths ?? book.atLeastTwoMonths) selected.set('4', 'prefilled');
+      if (book.outsideDepartureRegions) selected.set('73', 'prefilled');
+      if (pax.documentFacts.differentNationality) selected.set('1', 'prefilled');
+      if (book.solo) selected.set('3', 'prefilled');
+      if (pax.thirdPartyPayer) selected.set('12', 'prefilled');
+      if (book.cash) selected.set('10', 'prefilled');
+      if (book.economy) selected.set('75', 'prefilled');
       if (book.repeatedCancellations) selected.set('74', 'prefilled');
-  if (book.splitBooking) selected.set('49', 'prefilled');
-  if (book.differentCarrier) selected.set('56', 'prefilled');
-  if (Number.isInteger(book.stayDays) && book.stayDays >= 0 && book.stayDays < 14) {
-    selected.set('14', 'prefilled');
-  }
-  return {pax, selected, singleTicket:book.singleTicket, singlePassport:pax.singlePassport};
-}
-const reviewSettings = globalThis.MyPOIReviewSettings ?? {scoring:null, decisions:[]};
-  function renderScore(record, inputs) {
-    const badge = document.getElementById('riskGauge');
-    const config = reviewSettings.scoring;
-    let total = null;
-    if (record && config) {
-      const selected = inputs.filter(input => input.checked && !input.disabled);
-      if (selected.every(input => Number.isFinite(config.weights[input.value]))) {
-        total = selected.reduce((sum, input) => sum + config.weights[input.value], 0);
+      if (book.openTicket) selected.set('19', 'prefilled');
+      const daysBeforeTravel = book.daysBeforeTravel;
+      if (daysBeforeTravel === 0) selected.set('48', 'prefilled');
+      if (pax.documentFacts.recentPassport) selected.set('9', 'prefilled');
+      if (Number.isInteger(daysBeforeTravel) && daysBeforeTravel >= 0 && daysBeforeTravel <= 14) {
+        selected.set(daysBeforeTravel <= 4 ? '2' : '77', 'prefilled');
       }
-    }
-    const band = config?.bands.find(item => total !== null && total >= item.min && total <= item.max);
-    badge.value = total === null ? '\u2014' : String(total);
-    badge.setAttribute('aria-label', band ? 'Offshore indicator score: ' + band.label : 'Offshore indicator score');
-    badge.title = badge.getAttribute('aria-label');
-    if (band) badge.dataset.band = band.key;
-    else delete badge.dataset.band;
-  }
-  function render() {
+      if (book.splitBooking) selected.set('49', 'prefilled');
+      if (book.differentCarrier || book.noApparentOnward) selected.set('56', 'prefilled');
+      if (Number.isInteger(book.stayDays) && book.stayDays >= 0 && book.stayDays < 14) {
+        selected.set('14', 'prefilled');
+      }
+  return {pax, selected, singleTicket:book.singleTicket};
+}
+const riskBands = [
+    {min:0, max:9, key:'low', label:'Low risk, clear'},
+    {min:10, max:14, key:'medium', label:'Medium risk, review'},
+    {min:15, max:19, key:'high', label:'High risk, escalate'},
+    {min:20, max:999, key:'interdict', label:'Critical, interdict'},
+  ];
+function render() {
+  let score = 0;
   const record = state.current;
   checklists.forEach(list => { list.disabled = !record; });
   const excluded = new Set();
   if (record) {
-    const pairs = checklistConflicts;
-    for (const [first, second] of pairs) {
+    for (const [first, second] of offshoreConflicts) {
       if (record.selected.has(first)) excluded.add(second);
       if (record.selected.has(second)) excluded.add(first);
     }
   }
-  let manual = 0, automatic = 0;
+  
   for (const input of checkboxes) {
     const selection = record?.selected.get(input.value);
     const disabled = excluded.has(input.value);
     input.disabled = disabled;
-    input.checked = Boolean(selection) && !disabled;
+    input.checked = Boolean(selection);
     input.parentElement.toggleAttribute('data-prefilled', input.checked && selection === 'prefilled');
     input.parentElement.toggleAttribute('data-manual', input.checked && selection === 'manual');
     input.parentElement.toggleAttribute('data-disabled', disabled);
-    if (input.checked) {
-      if (selection === 'prefilled') automatic++;
-      else manual++;
-    }
+    if (input.checked && !input.disabled) score += Number(input.dataset.score);
+
   }
-  renderScore(record, checkboxes);
+  const gauge = $('riskGauge');
+    const band = record && riskBands.find(({min,max}) => score >= min && score <= max);
+    gauge.value = record ? String(score) : String.fromCharCode(8212);
+    const description = band ? 'Offshore indicator score: ' + band.label : 'Offshore indicator score';
+    gauge.title = description;
+    gauge.setAttribute('aria-label', description);
+    if (band) gauge.dataset.band = band.key;
+    else delete gauge.dataset.band;
 }
 function reset() {
   finishImport(false);
@@ -371,6 +825,7 @@ async function analyse() {
   const raw = $('raw').value, rev = state.revision;
   if (!raw.trim()) return;
   state.analysing = true;
+  $('parseNotice').textContent = 'Analysing PNR…';
   try {
     const {engine} = await loadRelease();
     if (rev !== state.revision) return;
@@ -451,7 +906,7 @@ function proceedToPoi() {
   }
   delivery = {session, win, raw:state.raw, id:state.current.pax.id, selected:[...state.current.selected],
     timer:setTimeout(() => finishImport(false), 8000)};
-  $('popupNotice').textContent = '';
+  $('popupNotice').textContent = 'Importing into MyPOI v5…';
 }
 for (const list of checklists) list.addEventListener('change', ({target}) => {
   if (!state.current || state.raw !== $('raw').value || !checkboxes.includes(target) || target.disabled) return;
